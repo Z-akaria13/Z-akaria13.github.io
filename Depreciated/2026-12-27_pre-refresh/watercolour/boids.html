@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>1101_2 // MTN WIND</title>
+
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@300;600&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --paper: #F3F1E8;
+      --ink: #1a1a1a;
+      --seal-red: #a63737;
+    }
+
+    body {
+      margin: 0;
+      overflow: hidden;
+      background-color: var(--paper);
+      font-family: 'Noto Serif JP', serif;
+      cursor: default;
+    }
+
+    #enter-overlay{
+      position:fixed; inset:0;
+      z-index:999;
+      display:flex; align-items:center; justify-content:center;
+      background: rgba(243, 241, 232, 0.92);
+      backdrop-filter: blur(2px);
+    }
+    #enter-panel{
+      display:flex; flex-direction:column; align-items:center; gap:14px;
+      padding:22px 22px 18px;
+      border:2px solid rgba(26,26,26,0.18);
+      border-radius:12px;
+      background: rgba(243, 241, 232, 0.75);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.12);
+    }
+    #enter-title{
+      font-size:1.1rem;
+      letter-spacing:0.35em;
+      writing-mode: vertical-rl;
+      text-orientation: upright;
+      opacity:0.9;
+    }
+    #enter-btn{
+      font-family: 'Noto Serif JP', serif;
+      border:2px solid var(--seal-red);
+      background: transparent;
+      color: var(--seal-red);
+      padding:10px 14px;
+      border-radius:10px;
+      cursor:pointer;
+      transition: all 0.25s ease;
+    }
+    #enter-btn:hover{
+      background: var(--seal-red);
+      color: var(--paper);
+      transform: rotate(-1deg);
+    }
+    #enter-sub{
+      font-size:0.75rem;
+      opacity:0.6;
+      letter-spacing:0.1em;
+    }
+
+    .paper-overlay {
+      position: fixed;
+      inset: 0;
+      opacity: 0.55;
+      pointer-events: none;
+      z-index: 50;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.4'/%3E%3C/svg%3E");
+      mix-blend-mode: multiply;
+    }
+
+    canvas { display: block; }
+
+    #ui-layer {
+      position: absolute;
+      top: 40px;
+      right: 10px;
+      z-index: 60;
+      color: var(--ink);
+      opacity: 0.9;
+      writing-mode: vertical-rl;
+      text-orientation: upright;
+      font-size: 1.1rem;
+      letter-spacing: 0.4em;
+      user-select: none;
+      text-shadow: 0 0 20px var(--paper);
+    }
+
+    .hanko-btn {
+      position: fixed;
+      bottom: 40px;
+      left: 40px;
+      width: 44px;
+      height: 44px;
+      border: 2px solid var(--seal-red);
+      border-radius: 8px;
+      color: var(--seal-red);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 0.75rem;
+      z-index: 60;
+      transition: all 0.4s ease;
+      background: rgba(243, 241, 232, 0.85);
+      box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+    }
+
+    .hanko-btn:hover {
+      background: var(--seal-red);
+      color: var(--paper);
+      transform: rotate(-3deg);
+    }
+
+    #loading {
+      position: fixed;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      color: #555;
+      font-size: 0.8rem;
+      opacity: 0;
+      transition: opacity 0.5s;
+      pointer-events: none;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="paper-overlay"></div>
+  <div id="ui-layer">山風 MOUNTAIN WIND</div>
+  <div id="loading">Painting World...</div>
+  <a href="../trinitron.html" class="hanko-btn">戻</a>
+
+  <div id="enter-overlay">
+    <div id="enter-panel">
+      <div id="enter-title">山風</div>
+      <button id="enter-btn">Enter the mountains</button>
+      <div id="enter-sub">音 / sound enabled</div>
+    </div>
+  </div>
+
+  <canvas id="canvas"></canvas>
+
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d', { alpha: false });
+    let width, height;
+
+    // GLOBAL TERRAIN MAP
+    let terrainMap = [];
+
+    // Layers
+    const bgCanvas = document.createElement('canvas');
+    const bgCtx = bgCanvas.getContext('2d');
+    const fgCanvas = document.createElement('canvas');
+    const fgCtx = fgCanvas.getContext('2d');
+
+    let audioCtx, shamisenBuffer;
+
+    async function initMp3Sfx() {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const res = await fetch("shamisen.mp3");
+      const arr = await res.arrayBuffer();
+      shamisenBuffer = await audioCtx.decodeAudioData(arr);
+    }
+
+    function playShamisenBufferWithFade(fadeAfter = 1.0, fadeTime = 0.12) {
+      if (!audioCtx || !shamisenBuffer) return;
+
+      const now = audioCtx.currentTime;
+
+      const src = audioCtx.createBufferSource();
+      src.buffer = shamisenBuffer;
+
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(0.0, now);
+      gain.gain.linearRampToValueAtTime(0.35, now + 0.005); // fast attack
+      gain.gain.setValueAtTime(0.35, now + fadeAfter);      // hold
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + fadeAfter + fadeTime); // long fade target
+
+      src.connect(gain);
+      gain.connect(audioCtx.destination);
+      src.start(now);
+
+      src.stop(now + Math.min(shamisenBuffer.duration + 0.05, fadeAfter + fadeTime + 0.02));
+    }
+
+    // ==========================================
+    // PART 1: LANDSCAPE GENERATION
+    // ==========================================
+
+    const perm = new Uint8Array(512);
+    for (let i = 0; i < 512; i++) perm[i] = Math.random() * 255;
+
+    function lerp(a, b, t) { return a + (b - a) * (1 - Math.cos(t * Math.PI)) / 2; }
+    function noise(x, scale) {
+      x = x * scale;
+      const i = Math.floor(x);
+      const f = x - i;
+      const n0 = perm[i & 255] / 255;
+      const n1 = perm[(i + 1) & 255] / 255;
+      return lerp(n0, n1, f);
+    }
+    function fractalNoise(x, scale, octaves) {
+      let v = 0, amp = 1, freq = 1, max = 0;
+      for (let i = 0; i < octaves; i++) {
+        v += noise(x, scale * freq) * amp;
+        max += amp; amp *= 0.5; freq *= 2;
+      }
+      return v / max;
+    }
+    function ridgedNoise(x, scale, octaves) {
+      const v = fractalNoise(x, scale, octaves);
+      return 1 - Math.abs(v * 2 - 1);
+    }
+
+    function brushLine(ctx, x1, y1, x2, y2, thickness, opacity) {
+      const dist = Math.hypot(x2 - x1, y2 - y1);
+      const steps = dist / 1.5;
+      for (let i = 0; i < steps; i++) {
+        const t = i / steps;
+        const x = x1 + (x2 - x1) * t;
+        const y = y1 + (y2 - y1) * t;
+        const pressure = 1 - Math.abs(t - 0.5) * 0.4;
+        const r = (thickness * pressure * 0.5) * (0.8 + Math.random() * 0.4);
+        if (Math.random() > 0.95) continue;
+        ctx.beginPath();
+        ctx.fillStyle = `rgba(30, 35, 40, ${opacity * (0.4 + Math.random() * 0.6)})`;
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function drawSharpMountain(ctx, yBase, amplitude, colorStart, colorEnd, scale, jaggedness) {
+      const points = [];
+      const landscapeScale = scale * 0.6;
+      const spikeCount = 3 + Math.floor(Math.random() * 4);
+      const spikes = Array.from({ length: spikeCount }, () => ({
+        cx: Math.random() * width,
+        w: 30 + Math.random() * 110,
+        h: amplitude * (0.18 + Math.random() * 0.35)
+      }));
+
+      for (let x = 0; x <= width; x += 3) {
+        const warpAmt = amplitude * 0.28;
+        const xw = x + (fractalNoise(x, landscapeScale * 0.22, 3) - 0.5) * warpAmt;
+        const macro = fractalNoise(xw, landscapeScale * 0.22, 2);
+        let ridge = ridgedNoise(xw, landscapeScale * 2.8, 4);
+        ridge = Math.pow(ridge, 1.65);
+        const micro = ridgedNoise(xw, landscapeScale * 7.5, 3);
+        const shape = macro * 0.95 + ridge * jaggedness * 0.95 + micro * jaggedness * 0.28;
+        let y = yBase - shape * amplitude;
+        for (const s of spikes) {
+          const d = Math.abs(x - s.cx);
+          if (d < s.w) {
+            const tt = 1 - d / s.w;
+            y -= tt * tt * s.h;
+          }
+        }
+        points.push({ x, y });
+      }
+
+      ctx.beginPath();
+      ctx.moveTo(0, height);
+      points.forEach(p => ctx.lineTo(p.x, p.y));
+      ctx.lineTo(width, height);
+      const grad = ctx.createLinearGradient(0, yBase - amplitude, 0, height);
+      grad.addColorStop(0, colorStart);
+      grad.addColorStop(0.55, colorEnd);
+      grad.addColorStop(1, "rgba(243, 241, 232, 0)");
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      ctx.save();
+      ctx.globalCompositeOperation = "multiply";
+      ctx.lineWidth = 1;
+      for (let l = 0; l < 3; l++) {
+        ctx.beginPath();
+        points.forEach((p, idx) => {
+          const ox = (Math.random() - 0.5) * 5;
+          const oy = (Math.random() - 0.5) * 7;
+          const wave = Math.sin(idx * 0.08 + l) * 2.2;
+          if (idx === 0) ctx.moveTo(p.x + ox, p.y + oy + wave);
+          else ctx.lineTo(p.x + ox, p.y + oy + wave);
+        });
+        ctx.strokeStyle = "rgba(40, 50, 60, 0.10)";
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawHybridTree(ctx, x, y, size, angle, widthArg) {
+      function branch(x, y, len, ang, wid, twist) {
+        if (len < 2.2) return;
+        const stress = Math.sin(y * 0.02 + twist) * 0.15;
+        ang += stress + (Math.random() - 0.5) * 0.08;
+        const endX = x + Math.cos(ang) * len;
+        const endY = y + Math.sin(ang) * len;
+        const kink = (Math.random() < 0.35 ? 1 : 0.4);
+        const midX = x + Math.cos(ang) * len * 0.45 + (Math.random() - 0.5) * len * kink;
+        const midY = y + Math.sin(ang) * len * 0.45 + (Math.random() - 0.5) * len * kink;
+
+        brushLine(ctx, x, y, midX, midY, wid, 0.95);
+        brushLine(ctx, midX, midY, endX, endY, wid * (0.8 + Math.random() * 0.2), 0.95);
+
+        const nextWid = wid * (0.55 + Math.random() * 0.2);
+        const nextLen = len * (0.65 + Math.random() * 0.15);
+
+        if (Math.random() < 0.85) branch(endX, endY, nextLen, ang - (0.25 + Math.random() * 0.4), nextWid, twist + 1.3);
+        if (Math.random() < 0.55) branch(endX, endY, nextLen * 0.9, ang + (0.35 + Math.random() * 0.6), nextWid * 0.8, twist - 0.7);
+
+        if (len > 18 && Math.random() < 0.15) {
+          const sa = ang + (Math.random() - 0.5) * 1.2;
+          brushLine(ctx, endX, endY, endX + Math.cos(sa) * 8, endY + Math.sin(sa) * 8, wid * 0.6, 0.4);
+        }
+        if (len < 12) {
+          const n = 2 + Math.floor(Math.random() * 6);
+          for (let i = 0; i < n; i++) {
+            const lx = endX + (Math.random() - 0.5) * 22;
+            const ly = endY + (Math.random() - 0.5) * 18;
+            brushLine(ctx, lx, ly, lx + (Math.random() - 0.5) * 4, ly + Math.random() * 4, 1, 0.45);
+          }
+        }
+      }
+      branch(x, y, size, angle, widthArg, Math.random() * 10);
+    }
+
+    // Draw the ridge AND save its height map
+    function drawMidGround(ctx) {
+      let edgePoints = [];
+      let startX = -50, endX = width + 50;
+
+      terrainMap = new Array(width).fill(height);
+
+      for (let x = startX; x <= endX; x += 2) {
+        let t = (x - startX) / (endX - startX);
+        let slopeY = height - (height * 0.15) - (t * (height * 0.1));
+        let n = fractalNoise(x, 0.005, 5) * 60;
+        let y = slopeY + n;
+
+        if (x >= 0 && x <= width) {
+          edgePoints.push({ x, y });
+
+          let ix = Math.floor(x);
+          if (ix >= 0 && ix < width) {
+            terrainMap[ix] = y;
+            if (ix + 1 < width) terrainMap[ix + 1] = y;
+          }
+        }
+      }
+
+      ctx.beginPath();
+      ctx.moveTo(width, height); ctx.lineTo(0, height);
+      if (edgePoints.length > 0) ctx.lineTo(edgePoints[0].x, edgePoints[0].y);
+      edgePoints.forEach(p => ctx.lineTo(p.x, p.y));
+      ctx.lineTo(width, height);
+      let grad = ctx.createLinearGradient(0, height * 0.6, 0, height);
+      grad.addColorStop(0, "#2c3138"); grad.addColorStop(1, "#3e454d");
+      ctx.fillStyle = grad; ctx.fill();
+
+      return edgePoints;
+    }
+
+    function drawHeavyForeground(ctx) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(0, height);
+      let startY = height * 0.5;
+      ctx.lineTo(0, startY);
+      let endX = width * 0.45;
+      let endY = height + 100;
+      for (let i = 0; i <= 100; i++) {
+        let t = i / 100;
+        let x = lerp(0, endX, t);
+        let yLine = lerp(startY, endY, t);
+        let n = (Math.random() - 0.5) * 20 + fractalNoise(x, 0.1, 2) * 40;
+        if (i > 30 && i < 50) n -= 30;
+        ctx.lineTo(x, yLine + n);
+      }
+      ctx.lineTo(0, height + 100);
+      ctx.closePath();
+      let grad = ctx.createLinearGradient(0, 0, width * 0.5, height);
+      grad.addColorStop(0, "#0d1114"); grad.addColorStop(1, "#1a1d21");
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.clip();
+      for (let k = 0; k < 150; k++) {
+        let rx = Math.random() * endX;
+        let ry = startY + Math.random() * (height - startY);
+        if (Math.random() > 0.5) brushLine(ctx, rx, ry, rx + 20 + Math.random() * 20, ry + 20, 3, 0.2);
+      }
+      ctx.restore();
+    }
+
+    function generateScenery() {
+      // -- BACKGROUND --
+      bgCtx.fillStyle = "#F3F1E8";
+      bgCtx.fillRect(0, 0, width, height);
+
+      let sx = width * 0.75, sy = height * 0.2, r = Math.min(width, height) * 0.05;
+      bgCtx.beginPath(); bgCtx.arc(sx, sy, r, 0, Math.PI * 2);
+      bgCtx.fillStyle = "rgba(180, 40, 40, 0.85)"; bgCtx.fill();
+
+      for (let i = 0; i < 15; i++) {
+        let mx = Math.random() * width, my = height / 2 + (Math.random() - 0.5) * 150;
+        let mr = 100 + Math.random() * 200;
+        let g = bgCtx.createRadialGradient(mx, my, 0, mx, my, mr);
+        g.addColorStop(0, "rgba(200, 210, 230, 0.12)"); g.addColorStop(1, "rgba(200, 210, 230, 0)");
+        bgCtx.fillStyle = g; bgCtx.beginPath(); bgCtx.arc(mx, my, mr, 0, Math.PI * 2); bgCtx.fill();
+      }
+
+      drawSharpMountain(bgCtx, height * 0.60, 105, "rgba(164, 178, 200, 0.62)", "rgba(164, 178, 200, 0.02)", 0.0042, 1.05);
+      drawSharpMountain(bgCtx, height * 0.70, 135, "rgba(110, 130, 160, 0.78)", "rgba(110, 130, 160, 0.14)", 0.0052, 0.95);
+      drawSharpMountain(bgCtx, height * 0.75, 65,  "rgba(100, 110, 140, 0.82)", "rgba(100, 110, 140, 0.2)",  0.002,  0.65);
+
+      // -- FOREGROUND --
+      fgCtx.clearRect(0, 0, width, height);
+
+      let midEdge = drawMidGround(fgCtx);
+
+      let idx1 = Math.floor(midEdge.length * 0.82);
+      if (midEdge[idx1]) drawHybridTree(fgCtx, midEdge[idx1].x, midEdge[idx1].y, 48, -Math.PI / 2 - 0.2, 4.5);
+      let idx2 = Math.floor(midEdge.length * 0.78);
+      if (midEdge[idx2]) drawHybridTree(fgCtx, midEdge[idx2].x, midEdge[idx2].y + 5, 34, -Math.PI / 2, 3.8);
+
+      drawHeavyForeground(fgCtx);
+
+      fgCtx.save();
+      let cliffX = width * 0.16;
+      let cliffY = height * 0.83;
+      fgCtx.translate(cliffX, cliffY);
+      fgCtx.rotate(0.55);
+      drawHybridTree(fgCtx, 0, 0, 95, -Math.PI / 2, 9);
+      fgCtx.restore();
+    }
+
+    // ==========================================
+    // PART 2: THE BOID SIMULATION
+    // ==========================================
+
+    const SPECIES = {
+      HERON: {
+        id: 0,
+        color: '120, 130, 145',
+        maxSpeed: 3,
+        maxForce: 0.045,
+        sepDist: 50,
+        aliMult: 2.0,
+        cohMult: 1.0,
+        isGlider: true
+      },
+      PETAL: {
+        id: 1,
+        color: '180, 70, 70',
+        maxSpeed: 1.5,
+        maxForce: 0.05,
+        isFalling: true
+      },
+      HO_O: { id: 99, color: '160, 40, 40', inkAlpha: 1.0 }
+    };
+
+    // Petal drift ("gravity" + sideways wind)
+    const GRAVITY = { x: 0.2, y: 0.05 };
+
+    // Gentle heron sink (tiny)
+    const HERON_SINK = 0.006; // try 0.003–0.012
+
+    const mouse = { x: -1000, y: -1000 };
+
+    class Vector {
+      constructor(x, y) { this.x = x; this.y = y; }
+      add(v) { this.x += v.x; this.y += v.y; return this; }
+      sub(v) { this.x -= v.x; this.y -= v.y; return this; }
+      mult(n) { this.x *= n; this.y *= n; return this; }
+      div(n) { this.x /= n; this.y /= n; return this; }
+      mag() { return Math.sqrt(this.x * this.x + this.y * this.y); }
+      normalize() {
+        let m = this.mag();
+        if (m !== 0) this.div(m);
+        return this;
+      }
+      limit(max) { if (this.mag() > max) this.normalize().mult(max); return this; }
+      static dist(v1, v2) { return Math.sqrt((v1.x - v2.x) ** 2 + (v1.y - v2.y) ** 2); }
+      clone() { return new Vector(this.x, this.y); }
+    }
+
+    const ho_o = {
+      active: false,
+      pos: new Vector(0, 0),
+      vel: new Vector(2, 0),
+      tailHistory: [],
+      spawn() {
+        this.active = true;
+        this.pos = new Vector(-100, height * 0.2 + Math.random() * height * 0.4);
+        this.vel = new Vector(2.0, 0);
+        this.tailHistory = [];
+        playShamisenBufferWithFade(1.4, 12);
+      },
+      update() {
+        if (!this.active) { if (Math.random() < 0.0002) this.spawn(); return; }
+        this.pos.x += this.vel.x;
+        this.pos.y += Math.sin(this.pos.x * 0.008) * 1.0;
+        this.tailHistory.push({ x: this.pos.x, y: this.pos.y });
+        if (this.tailHistory.length > 100) this.tailHistory.shift();
+        if (this.pos.x > width + 200) this.active = false;
+      },
+      draw() {
+        if (!this.active) return;
+        ctx.save();
+        ctx.lineWidth = 1.5; ctx.globalAlpha = 0.6;
+        [0, 20, 40].forEach((offset, idx) => {
+          ctx.beginPath();
+          ctx.strokeStyle = idx === 1 ? 'rgba(180, 60, 60, 0.4)' : 'rgba(160, 40, 40, 0.3)';
+          for (let i = 0; i < this.tailHistory.length; i++) {
+            const pt = this.tailHistory[i];
+            ctx.lineTo(pt.x, pt.y + Math.sin(i * 0.1 + offset) * (10 + idx * 5));
+          }
+          ctx.stroke();
+        });
+        ctx.translate(this.pos.x, this.pos.y);
+        ctx.fillStyle = `rgba(${SPECIES.HO_O.color}, 0.9)`;
+        ctx.beginPath();
+        ctx.moveTo(20, 0); ctx.lineTo(-10, 10); ctx.lineTo(-5, 0); ctx.lineTo(-10, -10);
+        ctx.fill();
+        ctx.restore();
+      }
+    };
+
+    class Boid {
+      constructor(type) {
+        this.species = type;
+
+        let spawnX = Math.random() * width;
+        let floor = terrainMap[Math.floor(spawnX)] || height;
+        let spawnY = (floor - 50) - (Math.random() * (height * 0.5));
+        if (spawnY < -50) spawnY = -50;
+
+        this.pos = new Vector(spawnX, spawnY);
+        this.acc = new Vector(0, 0);
+        this.inkAlpha = 0.4 + Math.random() * 0.6;
+
+        if (type.isGlider) {
+          this.vel = new Vector((Math.random() > 0.5 ? 2 : -2), (Math.random() - 0.5) * 0.5);
+        } else {
+          this.vel = new Vector(Math.random(), Math.random());
+          this.angle = Math.random() * Math.PI * 2;
+          this.angleVel = (Math.random() - 0.5) * 0.1;
+        }
+      }
+
+      // GENERALIZED "PUSH":
+      // - applyForce(Vector)
+      // - applyForce(x, y)
+      // - applyForce({x, y})
+      applyForce(a, b) {
+        if (a == null) return;
+        if (a instanceof Vector) {
+          this.acc.add(a);
+        } else if (typeof a === 'number') {
+          this.acc.add(new Vector(a, b ?? 0));
+        } else if (typeof a === 'object' && 'x' in a && 'y' in a) {
+          this.acc.add(new Vector(a.x, a.y));
+        }
+      }
+
+      // Convenience alias (optional)
+      push(x, y) { this.applyForce(x, y); }
+
+      applyGravity() {
+        // Petal drift (windy gravity)
+        this.applyForce(
+          GRAVITY.x + (Math.random() - 0.5) * 0.1,
+          GRAVITY.y + (Math.random() - 0.5) * 0.1
+        );
+      }
+checkFloor() {
+  const px0 = Math.floor(this.pos.x);
+  if (px0 < 0 || px0 >= width) return;
+
+  // Lightweight lookahead: sample floor slightly ahead in the direction of travel
+  const look = 10; // pixels ahead; try 8–16
+  const px1 = Math.floor(this.pos.x + Math.sign(this.vel.x || 1) * look);
+  const floor0 = terrainMap[px0] ?? height;
+  const floor1 = (px1 >= 0 && px1 < width) ? (terrainMap[px1] ?? height) : floor0;
+
+  // Use the "more dangerous" floor (higher up = smaller diff sooner)
+  const floorY = Math.min(floor0, floor1);
+
+  const diff = floorY - this.pos.y;
+
+  if (this.species.isFalling) {
+    if (diff < 5) {
+      if (Math.random() < 0.05) {
+        this.pos.y = -10;
+        this.pos.x = Math.random() * width;
+      } else {
+        this.pos.y = floorY;
+        this.vel.y *= 0.1;
+      }
+    }
+    return;
+  }
+
+  // HERONS: Avoid floor (stronger + earlier)
+  const AVOID_DIST = 130; // was 80; try 110–160
+  if (diff < AVOID_DIST) {
+    if (diff < 0) {
+      // hard correction if they clipped into the ridge
+      this.pos.y = floorY - 12;
+      this.vel.y = Math.min(this.vel.y, -1.2);
+    } else {
+      // smooth ramp: stronger as they get closer
+      let s = 1 - (diff / AVOID_DIST);
+      s = s * s; // ease-in
+      this.push(0, -0.32 * s); 
+    }
+  }
+}
+
+
+      flock(boids) {
+        this.checkFloor();
+
+        // Petals: only drift
+        if (this.species.isFalling) {
+          this.applyGravity();
+          return;
+        }
+
+        // Herons: gentle sink (subtle, "weight in air")
+        if (this.species.isGlider) {
+          this.push(0, HERON_SINK);
+        }
+
+        let sep = new Vector(0, 0), ali = new Vector(0, 0), coh = new Vector(0, 0), count = 0;
+
+        // Sky Repeller (Soft Ceiling)
+        if (this.pos.y < -100) {
+          let distAbove = Math.abs(this.pos.y + 100);
+          this.push(0, distAbove * 0.002);
+        }
+
+        // Follow Ho-O if nearby
+        if (ho_o.active && Vector.dist(this.pos, new Vector(ho_o.pos.x, ho_o.pos.y)) < 600) {
+          this.applyForce(
+            new Vector(ho_o.pos.x, ho_o.pos.y)
+              .sub(this.pos)
+              .normalize()
+              .mult(this.species.maxSpeed)
+              .sub(this.vel)
+              .limit(0.06)
+          );
+        }
+
+        // Mouse attractor
+        let mVec = new Vector(mouse.x, mouse.y);
+        if (Vector.dist(this.pos, mVec) < 250 && Vector.dist(this.pos, mVec) > 50) {
+          this.applyForce(
+            mVec
+              .sub(this.pos)
+              .normalize()
+              .mult(this.species.maxSpeed)
+              .sub(this.vel)
+              .limit(0.05)
+          );
+        }
+
+        for (let other of boids) {
+          if (other === this || other.species.id !== this.species.id) continue;
+          let d = Vector.dist(this.pos, other.pos);
+          if (d > 0 && d < 100) {
+            ali.add(other.vel);
+            coh.add(other.pos);
+            if (d < this.species.sepDist) sep.add(this.pos.clone().sub(other.pos).normalize().div(d));
+            count++;
+          }
+        }
+
+        if (count > 0) {
+          this.applyForce(
+            sep.div(count)
+              .normalize()
+              .mult(this.species.maxSpeed)
+              .sub(this.vel)
+              .limit(this.species.maxForce * 1.5)
+              .mult(1.5)
+          );
+          this.applyForce(
+            ali.div(count)
+              .normalize()
+              .mult(this.species.maxSpeed)
+              .sub(this.vel)
+              .limit(this.species.maxForce)
+              .mult(this.species.aliMult)
+          );
+          this.applyForce(
+            coh.div(count)
+              .sub(this.pos)
+              .normalize()
+              .mult(this.species.maxSpeed)
+              .sub(this.vel)
+              .limit(this.species.maxForce)
+              .mult(this.species.cohMult)
+          );
+        }
+      }
+
+      update() {
+        this.vel.add(this.acc);
+        this.vel.limit(this.species.maxSpeed);
+        this.pos.add(this.vel);
+        this.acc.mult(0);
+
+        if (this.species.isFalling) this.angle += this.angleVel;
+  if (this.species.isGlider) {
+    const v = this.vel.mag();
+    const minSpeed = 1.2; // try 0.8–1.8
+    if (v < minSpeed && v > 0.0001) this.vel.normalize().mult(minSpeed);
+    // if v is ~0, kick it:
+    if (v <= 0.0001) this.vel = new Vector((Math.random() > 0.5 ? 1 : -1) * minSpeed, (Math.random()-0.5)*0.2);
+  }
+        const pad = 50;
+        if (this.pos.x < -pad) this.pos.x = width + pad;
+        if (this.pos.x > width + pad) this.pos.x = -pad;
+
+        if (this.pos.y > height + 200) {
+          this.vel.y -= 2;
+        }
+      }
+
+      draw() {
+        ctx.save();
+        ctx.translate(this.pos.x, this.pos.y);
+        ctx.fillStyle = `rgba(${this.species.color}, ${this.inkAlpha})`;
+
+        if (this.species.isGlider) {
+          ctx.rotate(Math.atan2(this.vel.y, this.vel.x));
+          ctx.beginPath();
+          let s = 5;
+          ctx.moveTo(s * 2.5, 0);
+          ctx.lineTo(-s, s * 1.4);
+          ctx.lineTo(-s * 0.2, 0);
+          ctx.lineTo(-s, -s * 1.4);
+          ctx.fill();
+        } else {
+          ctx.rotate(this.angle);
+          let s = 3;
+          ctx.beginPath();
+          ctx.moveTo(0, -s);
+          ctx.bezierCurveTo(s, -s, s, s, 0, s * 1.5);
+          ctx.bezierCurveTo(-s, s, -s, -s, 0, -s);
+          ctx.fill();
+        }
+
+        ctx.restore();
+      }
+    }
+
+    let boids = [];
+
+    function init() {
+      document.getElementById('loading').style.opacity = 1;
+
+      requestAnimationFrame(() => {
+        width = canvas.width = window.innerWidth;
+        height = canvas.height = window.innerHeight;
+        bgCanvas.width = width; bgCanvas.height = height;
+        fgCanvas.width = width; fgCanvas.height = height;
+
+        generateScenery();
+
+        boids = [];
+        for (let i = 0; i < 60; i++) boids.push(new Boid(SPECIES.HERON));
+        for (let i = 0; i < 40; i++) boids.push(new Boid(SPECIES.PETAL));
+
+        document.getElementById('loading').style.opacity = 0;
+      });
+    }
+
+    function animate() {
+      ctx.drawImage(bgCanvas, 0, 0);
+
+      ctx.globalCompositeOperation = 'multiply';
+      ho_o.update(); ho_o.draw();
+      for (let b of boids) { b.flock(boids); b.update(); b.draw(); }
+
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.drawImage(fgCanvas, 0, 0);
+
+      requestAnimationFrame(animate);
+    }
+
+    let resizeTimer;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(init, 200);
+    });
+
+    window.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+    window.addEventListener('mousedown', () => {
+      for (let b of boids) b.applyForce((Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5);
+    });
+
+    async function startWorld() {
+      await initMp3Sfx();
+      if (audioCtx.state === "suspended") await audioCtx.resume();
+      document.getElementById("enter-overlay").style.display = "none";
+      init();
+      animate();
+    }
+
+    document.getElementById("enter-btn").addEventListener("click", startWorld, { once: true });
+    window.addEventListener("keydown", (e) => { if (e.key === "Enter") startWorld(); }, { once: true });
+  </script>
+</body>
+</html>

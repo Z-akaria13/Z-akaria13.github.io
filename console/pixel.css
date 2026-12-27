@@ -1,0 +1,26 @@
+/* The picture is one canvas; the controls are real elements laid over it. */
+* { box-sizing: border-box; margin: 0; }
+html { background: #14111b; }
+body { display: grid; justify-items: center; align-items: center; min-height: 100vh; }
+.rig { position: relative; }
+.rig canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.bank { display: contents; }
+.rig :is(button, a, [role="slider"], .pad) {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: transparent;
+  font-size: 1px;
+  overflow: hidden;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.rig > [role="slider"] { cursor: grab; touch-action: none; }
+.rig > [role="slider"]:active { cursor: grabbing; }
+.rig > [aria-disabled="true"] { cursor: default; }
+.rig :focus-visible { outline: 3px solid #f7d567; outline-offset: 2px; }
+.rig .tape { touch-action: pan-y; }
+.rig [hidden] { display: none; }
+.quiet { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

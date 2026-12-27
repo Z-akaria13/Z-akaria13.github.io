@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Portfolio</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Your site CSS only -->
+  <link rel="stylesheet" href="css/portfolio.css" />
+  <noscript><style>.portfolio-content { opacity: 1; }</style></noscript>
+
+  <!-- CRT “plugin” (creates its own DOM; linking its CSS here just loads it sooner) -->
+  <link id="crt-css-link" rel="stylesheet" href="crt/crt.css" />
+  <script type="module" src="crt/auto.js"></script>
+  <script type="module">
+  import { renderMtnWindThumb } from "./MTNWIND_Postcard.js";
+
+  async function genThumb(imgEl) {
+    // Paint at twice the displayed size, in the displayed shape, so nothing is cropped
+    const c = document.createElement("canvas");
+    c.width = (imgEl.clientWidth || 240) * 2;
+    c.height = (imgEl.clientHeight || 240) * 2;
+
+    // new seed every load
+    const seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0;
+
+    await renderMtnWindThumb(c, seed);
+
+    // set as image
+    imgEl.src = c.toDataURL("image/png");
+  }
+
+  document.querySelectorAll('img[data-gen="mtnwind"]').forEach(genThumb);
+</script>
+
+</head>
+
+<body>
+  <main class="portfolio-content">
+    <header class="header">
+      <h1 class="name">1101<sub>2</sub></h1>
+      <p class="title">Professional Idiot</p>
+    </header>
+
+    <section>
+      <div class="section-label">Selected Work</div>
+      <div class="projects-grid">
+
+<article class="project-card">
+  <a href="/watercolour/boids.html">
+    <div class="project-layout">
+      <img class="project-thumb" data-gen="mtnwind" alt="MTN WIND generated landscape" />
+
+      <div class="project-body">
+        <div class="project-number">01</div>
+        <h3 class="project-title">MOUNTAIN WIND</h3>
+        <p class="project-desc">Boids similation in a procedural Ink-wash mountain art piece.</p>
+
+        <div class="project-tags">
+          <span class="tag">Boid Sim</span>
+          <span class="tag">Generative Art</span>
+          <span class="tag">JS</span>
+        </div>
+      </div>
+    </div>
+  </a>
+</article>
+
+
+        <article class="project-card">
+          <div class="project-number">02</div>
+          <h3 class="project-title">Interface Study</h3>
+          <p class="project-desc">Experimental UI toolkit exploring analog-inspired digital interactions and kinetic typography.</p>
+          <div class="project-tags">
+            <span class="tag">React</span>
+            <span class="tag">Framer Motion</span>
+            <span class="tag">CSS</span>
+          </div>
+        </article>
+
+        <article class="project-card">
+          <div class="project-number">03</div>
+          <h3 class="project-title">Data Canvas</h3>
+          <p class="project-desc">Real-time visualization platform transforming complex datasets into navigable spatial environments.</p>
+          <div class="project-tags">
+            <span class="tag">D3.js</span>
+            <span class="tag">Canvas</span>
+            <span class="tag">Node.js</span>
+          </div>
+        </article>
+
+        <article class="project-card">
+          <div class="project-number">04</div>
+          <h3 class="project-title">Sound Form</h3>
+          <p class="project-desc">Audio-reactive installation piece creating visual feedback loops between physical and digital space.</p>
+          <div class="project-tags">
+            <span class="tag">Web Audio</span>
+            <span class="tag">P5.js</span>
+            <span class="tag">Arduino</span>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="about-section">
+      <div class="section-label">About</div>
+      <div class="about-content">
+        <h2>Background</h2>
+        <p>With a foundation in both design and engineering, I approach each project as an opportunity to push the boundaries of what's possible in the browser. My work spans interactive installations, data visualization, and experimental interfaces.</p>
+        <p>Previously at Studio XYZ and Agency ABC. Currently available for select freelance projects and collaborations.</p>
+        <p>When not coding, you'll find me exploring brutalist architecture, collecting vintage synthesizers, or experimenting with generative art.</p>
+      </div>
+    </section>
+
+    <section class="contact-section">
+      <div class="section-label">Connect</div>
+      <div class="contact-links">
+        <a href="#" class="contact-link">Email</a>
+        <a href="#" class="contact-link">GitHub</a>
+        <a href="#" class="contact-link">LinkedIn</a>
+        <a href="#" class="contact-link">Twitter</a>
+      </div>
+    </section>
+  </main>
+
+
+</body>
+</html>

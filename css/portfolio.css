@@ -1,0 +1,277 @@
+:root {
+  --phosphor-red: #ff2a2a;
+  --phosphor-green: #2aff2a;
+  --phosphor-blue: #2a6aff;
+  --phosphor-white: #f0f0e8;
+  --crt-black: #0a0a08;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html { background: #141413; }
+
+body {
+  background: var(--crt-black);
+  min-height: 100vh;
+  font-family: 'IBM Plex Mono', monospace;
+}
+
+/* ========== Portfolio Content ========== */
+
+
+.header { margin-bottom: 80px; }
+
+.name {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: clamp(3rem, 8vw, 6rem);
+  font-weight: 700;
+  color: var(--phosphor-white);
+  letter-spacing: -0.02em;
+  line-height: 1;
+  margin-bottom: 16px;
+  text-shadow: 0 0 30px rgba(255,255,255,0.1);
+}
+
+.title {
+  font-size: 1.1rem;
+  color: #888;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.intro { max-width: 600px; margin-bottom: 100px; }
+.intro p { font-size: 1.1rem; line-height: 1.8; color: #aaa; }
+
+.section-label {
+  font-size: 0.75rem;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: #555;
+  margin-bottom: 30px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.section-label::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(to right, #333, transparent);
+}
+
+.portfolio-content {
+  opacity: 0;               /* <-- important */
+  padding: clamp(20px, 6vw, 60px);
+}
+
+/* Grid that adapts down to mobile without horizontal scroll */
+.projects-grid {
+  max-width: 1200px;
+  margin-inline: auto;
+  grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+}
+
+
+
+@media (max-width: 600px) {
+  .header { margin-bottom: 48px; }
+  .intro { margin-bottom: 64px; }
+
+  .project-card { padding: 24px; }
+  .contact-links { gap: 18px; }
+}
+
+@media (max-width: 420px) {
+  .project-card { padding: 18px; }
+  .project-title { font-size: 1.25rem; }
+}
+
+
+.project-card {
+  background: rgba(255,255,255,0.02);
+  border: 1px solid rgba(255,255,255,0.05);
+  padding: 40px;
+  position: relative;
+  transition: all 0.4s ease;
+}
+.project-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: linear-gradient(to right, var(--phosphor-red), var(--phosphor-green), var(--phosphor-blue));
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.project-card:hover { background: rgba(255,255,255,0.04); transform: translateY(-4px); }
+.project-card:hover::before { opacity: 1; }
+
+.project-number { font-size: 0.7rem; color: #444; margin-bottom: 20px; }
+.project-title {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--phosphor-white);
+  margin-bottom: 12px;
+}
+.project-desc { font-size: 0.9rem; color: #777; line-height: 1.7; margin-bottom: 24px; }
+
+/* Hide tags by default */
+.project-tags {
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+/* Reveal on card hover */
+.project-card:hover .project-tags {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+/* left-align layout for the linked card */
+.project-card > a { display: block; text-decoration: none; color: inherit; }
+
+.project-layout{
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+}
+
+/* square thumbnail, left aligned */
+.project-thumb{
+  width: 240px;          /* pick your size */
+  height: 240px;
+  flex: 0 0 240px;
+  object-fit: cover;
+  border-radius: 12px;
+  margin: 0;             /* remove your old top/bottom margins */
+  display: block;
+  background: #F3F1E8;   /* blank sheet of paper until the painting is ready */
+  color: transparent;
+}
+
+/* text column */
+.project-body{
+  flex: 1;
+  min-width: 0;
+}
+
+/* mobile: stack */
+@media (max-width: 600px){
+  .project-layout{ flex-direction: column; }
+  .project-thumb{
+    width: 100%;
+    height: 220px;       /* still “square-ish” on mobile, tweak if you want */
+    flex: none;
+  }
+}
+
+
+/* Prevent any child from showing underline on hover */
+.project-card > a:hover,
+.project-card > a:focus,
+.project-card > a:active,
+.project-card > a:visited {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* keep underline off children without breaking their colors */
+.project-card > a *,
+.project-card > a *:hover {
+  text-decoration: none;
+}
+
+/* Optional: keep an accessible focus indicator without "weird" text changes */
+.project-card > a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+}
+.tag{
+  position: relative;
+  display: inline-block;          /* important for sizing */
+  padding: 4px 10px;
+  color: #666;
+  letter-spacing: 0.05em;
+  z-index: 0;                     /* creates stacking context */
+}
+
+/* tag box background lives here */
+.tag::before{
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(255,255,255,0.05);
+  z-index: -1;
+  transition: background-color 0.25s ease;
+}
+
+
+.tag:hover::before{
+  background: rgba(255,255,255,0.08);
+}
+
+.tag:hover::after{
+  opacity: 1;
+}
+
+/* gradient TEXT on hover (box remains because it's on ::before) */
+.tag:hover{
+  background-image: linear-gradient(to right,
+    var(--phosphor-red),
+    var(--phosphor-green),
+    var(--phosphor-blue)
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent; /* helps Safari */
+}
+
+.contact-section {
+  border-top: 0px  rgba(255,255,255,0.05);
+  padding-top: 60px;
+  padding-bottom: 100px;
+}
+.contact-links { display: flex; gap: 40px; flex-wrap: wrap; }
+.contact-link {
+  color: #666;
+  text-decoration: none;
+  font-size: 0.9rem;
+  transition: color 0.3s;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.contact-link:hover { color: var(--phosphor-white); }
+.contact-link::before {
+  content: '→';
+  opacity: 0;
+  transform: translateX(-10px);
+  transition: all 0.3s;
+}
+.contact-link:hover::before { opacity: 1; transform: translateX(0); }
+
+.about-section { padding: 100px 0; border-top: 0px  rgba(255,255,255,0.05); }
+.about-content { max-width: 700px; }
+.about-content h2 {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 2rem;
+  color: var(--phosphor-white);
+  margin-bottom: 30px;
+}
+.about-content p { color: #888; line-height: 1.9; margin-bottom: 20px; }
+
+/* ========== Make offscreen sections cheaper (no visual change) ========== */
+@supports (content-visibility: auto) {
+  .projects-grid > .project-card,
+  .about-section,
+  .contact-section {
+    content-visibility: auto;
+    contain-intrinsic-size: 800px 600px;
+  }
+}

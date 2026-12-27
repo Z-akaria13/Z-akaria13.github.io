@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>1101₂ / Machine Shop</title>
+  <meta name="description" content="How the pixel-art machine is drawn, with live demos and a panel you can build yourself." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%232d3a5c' d='M0 0h16v16H0z'/%3E%3Cpath fill='%2356739a' d='M4 0h1v16H4zM10 0h1v16h-1zM0 4h16v1H0zM0 10h16v1H0z'/%3E%3Cpath fill='%23cf4a1c' d='M6 6h4v4H6z'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="workshop.css" />
+  <script type="module" src="workshop.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <a class="back" href="../index.html">&larr; Back to the machine</a>
+      <h1 data-letter="2">Machine Shop</h1>
+      <p>Every part of the front page is drawn by code, one pixel at a time. There isn't a single image file in it. This is the workshop it comes out of, and everything here is live, so poke things.</p>
+      <p><a href="#build">Skip to building your own</a></p>
+    </header>
+
+    <section>
+      <div class="words">
+        <h2 data-letter="1">Nine passes</h2>
+        <p>Nothing starts out detailed. The tape deck begins as a flat block of colour, and each pass adds one idea.</p>
+        <label class="dial"><span>Pass</span><input id="pass" type="range" min="1" max="9" value="1" /></label>
+        <p class="note" id="pass-note" aria-live="polite"></p>
+      </div>
+      <canvas id="passes" role="img" aria-label="A tape deck being drawn in nine passes"></canvas>
+    </section>
+
+    <section>
+      <div class="words">
+        <h2 data-letter="1">Colour</h2>
+        <p>There are only <span id="colours"></span> colours, sorted into ramps from dark to light. Shadows don't just get darker: they lean violet, and highlights lean yellow. Try plain shadows and the same drawing goes dead.</p>
+        <p>The drawing never stores a colour, only its place in a ramp. Swap the palette and everything repaints itself.</p>
+        <div class="choices" id="palettes" role="group" aria-label="Palette"></div>
+      </div>
+      <canvas id="colour" role="img" aria-label="The same drawing in the chosen palette, above every colour in it"></canvas>
+    </section>
+
+    <section>
+      <div class="words">
+        <h2 data-letter="1">Dithering</h2>
+        <p>Two colours in a checkered mix read as a third. A small grid of numbers decides which pixels flip first, so the pattern stays even at any strength.</p>
+        <label class="dial"><span>Mix</span><input id="mix" type="range" min="0" max="100" value="45" /></label>
+        <p>Dither everything and it looks like static. The machine only does it near the line where two colours meet, the way you would by hand.</p>
+        <label class="dial"><span>Tidiness</span><input id="crisp" type="range" min="0" max="8" value="5" step="0.5" /></label>
+      </div>
+      <canvas id="dither" role="img" aria-label="The dither grid, a mix of two colours, and a shaded ball and strip"></canvas>
+    </section>
+
+    <section>
+      <div class="words">
+        <h2 data-letter="1">One light</h2>
+        <p>What makes separate parts look like one object is agreeing where the light is. On the machine it's fixed at the top left. Here it follows your pointer.</p>
+        <label class="dial"><span>Or turn it</span><input id="lamp-angle" type="range" min="0" max="360" value="225" /></label>
+      </div>
+      <canvas id="light" role="img" aria-label="A ball and a key lit from the chosen direction"></canvas>
+    </section>
+
+    <section>
+      <div class="words">
+        <h2 data-letter="1">In steps</h2>
+        <p>Turn a sprite smoothly and its pixels stop lining up with their neighbours. So nothing here glides. A tape reel has four drawings, 15 degrees apart, and since it has six teeth, four is enough to go round forever.</p>
+        <label class="dial"><span>Steps a second</span><input id="rate" type="range" min="1" max="24" value="6" /></label>
+      </div>
+      <canvas id="steps" role="img" aria-label="Four drawings of a tape reel, and a reel and meter animated from them"></canvas>
+    </section>
+
+    <section>
+      <div class="words">
+        <h2 data-letter="1">Pictures</h2>
+        <p>The mountain on the monitor is the full watercolour, shrunk and matched to the nearest ramp colours, with dithering to fill the gaps. Choose which ramps it may use, or try your own picture. It stays on your computer.</p>
+        <div class="choices" id="ramps" role="group" aria-label="Colour ramps to use"></div>
+        <label class="dial"><span>Dither</span><input id="spread" type="range" min="0" max="110" value="34" /></label>
+        <label class="file">Use your own picture<input id="photo" type="file" accept="image/*" /></label>
+        <p class="note" id="photo-note" aria-live="polite"></p>
+      </div>
+      <canvas id="picture" role="img" aria-label="A picture redrawn in the chosen colours"></canvas>
+    </section>
+
+    <section class="wide">
+      <h2 data-letter="1">Parts bin</h2>
+      <p>Each part is one function that draws straight onto a grid. Turn them, press them, flip them.</p>
+      <ul id="bin"></ul>
+    </section>
+
+    <section class="wide" id="build">
+      <h2 data-letter="1">Build your own</h2>
+      <p>Add parts, drag them about, then switch it on. There are no wires: every lamp, screen and meter answers to the nearest switch or knob.</p>
+      <div class="bench">
+        <div>
+          <canvas id="panel" tabindex="0" role="application" aria-label="Your panel. Square brackets pick a part, arrow keys move it, Delete removes it."></canvas>
+          <div class="row">
+            <button id="power" class="hot" type="button" aria-pressed="false">Switch it on</button>
+            <button id="surprise" type="button">Surprise me</button>
+            <button id="undo" type="button" disabled>Undo</button>
+            <button id="clear" type="button">Clear</button>
+          </div>
+          <div class="row">
+            <button id="share" type="button">Copy link</button>
+            <button id="save" type="button">Save picture</button>
+            <span class="note" id="told" role="status"></span>
+          </div>
+          <input id="link" readonly hidden aria-label="Link to your panel" />
+        </div>
+        <div class="side">
+          <label><span>Panel</span><select id="plate"></select></label>
+          <div id="tray" role="group" aria-label="Add a part"></div>
+          <p class="note" id="count"></p>
+          <div id="inspector"></div>
+        </div>
+      </div>
+    </section>
+
+    <footer><a class="back" href="../index.html">&larr; Back to the machine</a></footer>
+  </main>
+</body>
+</html>

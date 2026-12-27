@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>1101₂</title>
+  <meta name="description" content="Portfolio of 1101₂: generative art, simulations and games." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%231b1924' d='M1 3h14v10H1z'/%3E%3Cpath fill='%23cf4a1c' d='M2 4h12v5H2z'/%3E%3Cpath fill='%23f7f1d8' d='M4 6h2v2H4zM10 6h2v2h-2z'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="console/pixel.css" />
+  <script type="module" src="console/pixel-scene.js"></script>
+</head>
+<body>
+  <main class="rig" id="rig">
+    <h1 class="quiet">1101₂, Professional Idiot</h1>
+    <canvas id="picture" role="img" aria-label="A pixel-art console with a monitor, a tape deck and instruments"></canvas>
+
+    <button id="spkr" type="button" role="switch" aria-checked="true" aria-label="Speaker"></button>
+    <button id="power" type="button" role="switch" aria-checked="true" aria-label="Power"></button>
+
+    <div id="bright" role="slider" tabindex="0" aria-label="Brightness" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"></div>
+    <div id="lines" role="slider" tabindex="0" aria-label="Scanlines" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+    <button id="degauss" type="button" aria-label="Degauss"></button>
+
+    <!-- PROJECTS, in banks. Each bank gets a key under the tapes, in this order.
+
+         A new bank:  <div class="bank" data-name="AI and DL"> tapes go here </div>
+         A new tape:  copy a line below. data-added is the day you added it,
+                      data-line shows on the monitor, data-href makes PLAY open it,
+                      data-art picks the label and picture.
+
+         NEWEST comes first by itself and shows the four latest, by data-added.
+         A bank can hold any number; past four, the rack gets scroll keys. -->
+    <div class="bank" data-name="Frontend">
+      <button class="tape" type="button" data-added="2026-01-26" data-art="mountain" data-href="watercolour/boids.html" data-line="BOIDS OVER AN INK-WASH RANGE">Mountain Wind</button>
+      <button class="tape" type="button" data-art="data" data-line="BIG DATASETS YOU CAN WALK AROUND">Data Canvas</button>
+      <button class="tape" type="button" data-added="2026-12-27" data-art="shop" data-href="workshop/index.html" data-line="HOW IT'S DRAWN - BUILD ONE">Machine Shop</button>
+    </div>
+    <div class="bank" data-name="Video games">
+      <button class="tape" type="button" data-added="2026-12-27" data-art="arcade" data-href="arcade/index.html" data-line="SNAKE - QUADRIS - PONG">Arcade</button>
+    </div>
+
+    <button id="rew" type="button" aria-label="Rewind"></button>
+    <a id="play" role="link" tabindex="0" aria-disabled="true" aria-label="Play: no tape loaded"></a>
+    <button id="ff" type="button" aria-label="Fast forward"></button>
+    <button id="eject" type="button" aria-label="Eject"></button>
+
+    <button class="phosphor" type="button" data-phosphor="green" aria-label="Green phosphor"></button>
+    <button class="phosphor" type="button" data-phosphor="amber" aria-label="Amber phosphor"></button>
+    <button class="phosphor" type="button" data-phosphor="white" aria-label="White phosphor"></button>
+
+    <button id="planet-back" type="button" aria-label="Previous planet"></button>
+    <button id="planet-on" type="button" aria-label="Next planet"></button>
+
+    <!-- CONTACT: swap each # for the real address -->
+    <a class="comm" href="#">Email</a>
+    <a class="comm" href="#">GitHub</a>
+    <a class="comm" href="#">LinkedIn</a>
+    <a class="comm" href="#">Twitter</a>
+
+    <p class="quiet" id="status" role="status"></p>
+  </main>
+  <noscript><p style="color:#f7f1d8;font-family:monospace">Projects: <a href="watercolour/boids.html" style="color:#f7d567">Mountain Wind</a>, <a href="arcade/index.html" style="color:#f7d567">Arcade</a>. The console itself needs JavaScript.</p></noscript>
+</body>
+</html>

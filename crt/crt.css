@@ -1,0 +1,134 @@
+:root {
+  --crt-black: #0a0a08;
+
+  --phosphor-red: #ff2a2a;
+  --phosphor-green: #2aff2a;
+  --phosphor-blue: #2a6aff;
+  --phosphor-white: #f0f0e8;
+}
+
+.crt-root { position: fixed; inset: 0; z-index: 9999; overflow: hidden; pointer-events: none; }
+.crt-root * { box-sizing: border-box; }
+/* A tube inside an element rather than the whole window */
+.crt-root.contained { position: absolute; z-index: 3; border-radius: inherit; }
+.crt-root.contained .crt-boot { pointer-events: none; }
+
+/* ========== Boot (removed from the DOM when it finishes) ========== */
+/* Takes clicks while it is up, so a click skips instead of hitting a hidden link. */
+.crt-boot { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: auto; }
+
+/* Black over every row the beam hasn't lit recently; drawn by crt.js */
+.crt-shade {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.crt-gun { position: absolute; top: 50%; left: 50%; }
+
+.crt-phosphor, .crt-dot {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  border-radius: 50%;
+}
+.crt-phosphor { mix-blend-mode: screen; box-shadow: 0 0 5px currentColor, 0 0 12px currentColor; background: currentColor; }
+.crt-phosphor.red { color: var(--phosphor-red); }
+.crt-phosphor.green { color: var(--phosphor-green); }
+.crt-phosphor.blue { color: var(--phosphor-blue); }
+
+.crt-dot {
+  opacity: 0;
+  background: #fff;
+  box-shadow: 0 0 4px #fff, 0 0 12px var(--phosphor-white), 0 0 26px rgba(180,220,255,0.6);
+}
+
+/* ========== Beam: decaying phosphor trail above a bright edge ========== */
+.crt-beam {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: var(--crt-beam-h, 140px);
+  will-change: transform, opacity;
+  background: linear-gradient(
+    to bottom,
+    rgba(180,220,255,0) 0%,
+    rgba(180,220,255,0.004) 40%,
+    rgba(180,220,255,0.021) 70%,
+    rgba(180,220,255,0.044) 90%,
+    rgba(180,220,255,0.057) 100%
+  );
+}
+.crt-beam::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: #fff;
+  box-shadow:
+    0 0 3px rgba(255,255,255,0.8),
+    0 0 8px rgba(180,220,255,0.55),
+    0 0 22px rgba(120,180,255,0.3);
+}
+
+/* ========== Steady state ========== */
+.crt-scanlines, .crt-phosphor-texture, .crt-vignette { position: absolute; inset: 0; }
+
+.crt-scanlines {
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 1px,
+    rgba(0,0,0,0.12) 1px,
+    rgba(0,0,0,0.12) 2px
+  );
+  opacity: 0.3;
+}
+
+.crt-phosphor-texture {
+  background-image:
+    radial-gradient(circle at center, rgba(255,50,50,0.02) 0%, transparent 50%),
+    radial-gradient(circle at center, rgba(50,255,50,0.02) 0%, transparent 50%),
+    radial-gradient(circle at center, rgba(50,100,255,0.02) 0%, transparent 50%);
+  background-size: 3px 3px;
+  background-position: 0 0, 1px 0, 2px 0;
+}
+
+.crt-vignette {
+  background: radial-gradient(ellipse at center, transparent 70%, rgba(0,0,0,0.15) 100%);
+}
+
+/* Slow rolling bar. Runs on the compositor, no script involved. */
+.crt-drift { visibility: hidden; opacity: 0.55; }
+.crt-root.on .crt-drift { visibility: visible; animation: crt-drift 26s linear infinite; }
+@keyframes crt-drift {
+  from { transform: translate3d(0, var(--crt-h, 100vh), 0); }
+  to   { transform: translate3d(0, -100%, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .crt-root .crt-drift { display: none; }
+}
+
+/* ========== Skip button (opt-in via showSkip) ========== */
+.crt-skip {
+  position: absolute;
+  bottom: 30px;
+  right: 30px;
+  z-index: 3;
+  padding: 10px 20px;
+  background: transparent;
+  border: 1px solid rgba(255,255,255,0.2);
+  color: rgba(255,255,255,0.4);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-size: 0.75rem;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  transition: color 0.3s, border-color 0.3s;
+  pointer-events: auto;
+}
+.crt-skip:hover { border-color: rgba(255,255,255,0.4); color: rgba(255,255,255,0.7); }

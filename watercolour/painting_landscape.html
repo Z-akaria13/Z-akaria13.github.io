@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    body {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      width: 100vw;
+      background: #e0e0e0;
+      margin: 0;
+      overflow: hidden;
+    }
+    canvas {
+      box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+      background: #F3F1E8; /* Rice paper color */
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="canvas"></canvas>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+// --- SETUP ---
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+const width = canvas.width;
+const height = canvas.height;
+
+// --- 1. UTILITIES & NOISE ---
+
+const perm = new Uint8Array(512);
+for (let i = 0; i < 512; i++) perm[i] = Math.random() * 255;
+
+function lerp(a, b, t) {
+  return a + (b - a) * (1 - Math.cos(t * Math.PI)) / 2;
+}
+
+function noise(x, scale) {
+  x = x * scale;
+  const i = Math.floor(x);
+  const f = x - i;
+  const n0 = perm[i & 255] / 255;
+  const n1 = perm[(i + 1) & 255] / 255;
+  return lerp(n0, n1, f);
+}
+
+function fractalNoise(x, scale, octaves) {
+  let v = 0;
+  let amp = 1;
+  let freq = 1;
+  let max = 0;
+  for (let i = 0; i < octaves; i++) {
+    v += noise(x, scale * freq) * amp;
+    max += amp;
+    amp *= 0.5;
+    freq *= 2;
+  }
+  return v / max;
+}
+function ridgedNoise(x, scale, octaves) {
+  const v = fractalNoise(x, scale, octaves);      // 0..1
+  const r = 1 - Math.abs(v * 2 - 1);              // ridge 0..1 (peaks)
+  return r;
+}
+
+// --- 2. BRUSH ENGINE ---
+
+function brushLine(x1, y1, x2, y2, thickness, opacity) {
+  const dist = Math.hypot(x2 - x1, y2 - y1);
+  const steps = dist / 1.5;
+
+  for (let i = 0; i < steps; i++) {
+    const t = i / steps;
+    const x = x1 + (x2 - x1) * t;
+    const y = y1 + (y2 - y1) * t;
+
+    const pressure = 1 - Math.abs(t - 0.5) * 0.4;
+    const r = (thickness * pressure * 0.5) * (0.8 + Math.random() * 0.4);
+
+    if (Math.random() > 0.95) continue;
+
+    ctx.beginPath();
+    ctx.fillStyle = `rgba(30, 35, 40, ${opacity * (0.4 + Math.random() * 0.6)})`;
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+// --- 3. MOUNTAINS & HILLS ---
+function drawSharpMountain(yBase, amplitude, colorStart, colorEnd, scale, jaggedness) {
+  const points = [];
+  const landscapeScale = scale * 0.6;
+
+  // A few “teeth” peaks along the silhouette (keeps it from looking like one smooth band)
+  const spikeCount = 3 + Math.floor(Math.random() * 4);
+  const spikes = Array.from({ length: spikeCount }, () => ({
+    cx: Math.random() * width,
+    w: 30 + Math.random() * 110,
+    h: amplitude * (0.18 + Math.random() * 0.35)
+  }));
+
+  for (let x = 0; x <= width; x += 3) {
+    // Domain warp: makes ridges bend and break up “straightness”
+    const warpAmt = amplitude * 0.28;
+    const xw = x + (fractalNoise(x, landscapeScale * 0.22, 3) - 0.5) * warpAmt;
+
+    // Big silhouette undulations
+    const macro = fractalNoise(xw, landscapeScale * 0.22, 2);
+
+    // Craggy ridges (sharpened ridged noise)
+    let ridge = ridgedNoise(xw, landscapeScale * 2.8, 4);
+    ridge = Math.pow(ridge, 1.65);
+
+    // Fine bite / chatter
+    const micro = ridgedNoise(xw, landscapeScale * 7.5, 3);
+
+    // Combine
+    const shape =
+      macro * 0.95 +
+      ridge * jaggedness * 0.95 +
+      micro * jaggedness * 0.28;
+
+    let y = yBase - shape * amplitude;
+
+    // Apply silhouette “teeth”
+    for (const s of spikes) {
+      const d = Math.abs(x - s.cx);
+      if (d < s.w) {
+        const t = 1 - d / s.w;
+        y -= t * t * s.h; // quadratic falloff = pointier peaks
+      }
+    }
+
+    points.push({ x, y });
+  }
+
+  // Fill
+  ctx.beginPath();
+  ctx.moveTo(0, height);
+  points.forEach(p => ctx.lineTo(p.x, p.y));
+  ctx.lineTo(width, height);
+
+  const grad = ctx.createLinearGradient(0, yBase - amplitude, 0, height);
+  grad.addColorStop(0, colorStart);
+  grad.addColorStop(0.55, colorEnd);
+  grad.addColorStop(1, "rgba(243, 241, 232, 0)");
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Faint ink outline jitter (gives “mountain edge” character)
+  ctx.save();
+  ctx.globalCompositeOperation = "multiply";
+  ctx.lineWidth = 1;
+
+  for (let l = 0; l < 3; l++) {
+    ctx.beginPath();
+    points.forEach((p, idx) => {
+      const ox = (Math.random() - 0.5) * 5;
+      const oy = (Math.random() - 0.5) * 7;
+      const wave = Math.sin(idx * 0.08 + l) * 2.2;
+      if (idx === 0) ctx.moveTo(p.x + ox, p.y + oy + wave);
+      else ctx.lineTo(p.x + ox, p.y + oy + wave);
+    });
+    ctx.strokeStyle = "rgba(40, 50, 60, 0.10)";
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+// --- 4. TREE GENERATOR (more graceful) ---
+function drawHybridTree(x, y, size, angle, widthArg) {
+  function branch(x, y, len, ang, wid, twist) {
+    if (len < 2.2) return;
+
+    // global wind / stress direction
+    const stress = Math.sin(y * 0.02 + twist) * 0.15;
+
+    // uneven growth
+    ang += stress + (Math.random() - 0.5) * 0.08;
+
+    const endX = x + Math.cos(ang) * len;
+    const endY = y + Math.sin(ang) * len;
+
+    // hard “knee” — the gnarl
+    const kink = (Math.random() < 0.35 ? 1 : 0.4);
+    const midX = x + Math.cos(ang) * len * 0.45
+               + (Math.random() - 0.5) * len * kink;
+    const midY = y + Math.sin(ang) * len * 0.45
+               + (Math.random() - 0.5) * len * kink;
+
+    brushLine(x, y, midX, midY, wid, 0.95);
+    brushLine(midX, midY, endX, endY, wid * (0.8 + Math.random() * 0.2), 0.95);
+
+    // uneven taper (old trees don’t taper nicely)
+    const nextWid = wid * (0.55 + Math.random() * 0.2);
+    const nextLen = len * (0.65 + Math.random() * 0.15);
+
+    // asymmetric branching — one side often dominates
+    if (Math.random() < 0.85) {
+      branch(endX, endY, nextLen, ang - (0.25 + Math.random() * 0.4), nextWid, twist + 1.3);
+    }
+    if (Math.random() < 0.55) {
+      branch(endX, endY, nextLen * 0.9, ang + (0.35 + Math.random() * 0.6), nextWid * 0.8, twist - 0.7);
+    }
+
+    // scars / dead stubs
+    if (len > 18 && Math.random() < 0.15) {
+      const sa = ang + (Math.random() - 0.5) * 1.2;
+      brushLine(
+        endX,
+        endY,
+        endX + Math.cos(sa) * 8,
+        endY + Math.sin(sa) * 8,
+        wid * 0.6,
+        0.4
+      );
+    }
+
+    // chaotic tips
+    if (len < 12) {
+      const n = 2 + Math.floor(Math.random() * 6);
+      for (let i = 0; i < n; i++) {
+        const lx = endX + (Math.random() - 0.5) * 22;
+        const ly = endY + (Math.random() - 0.5) * 18;
+        brushLine(lx, ly, lx + (Math.random() - 0.5) * 4, ly + Math.random() * 4, 1, 0.45);
+      }
+    }
+  }
+
+  branch(x, y, size, angle, widthArg, Math.random() * 10);
+}
+
+
+// --- 5. MID-GROUND ---
+
+function drawMidGround() {
+  let edgePoints = [];
+  let startX = -50;
+  let endX = width + 50;
+  let totalDist = endX - startX;
+
+  for (let x = startX; x <= endX; x += 2) {
+    let t = (x - startX) / totalDist;
+    let slopeY = height - (height * 0.15) - (t * (height * 0.1));
+    let n = fractalNoise(x, 0.005, 5) * 60;
+    let y = slopeY + n;
+    if (x >= 0 && x <= width) edgePoints.push({ x, y });
+  }
+
+  ctx.beginPath();
+  ctx.moveTo(width, height);
+  ctx.lineTo(0, height);
+  if (edgePoints.length > 0) ctx.lineTo(edgePoints[0].x, edgePoints[0].y);
+  edgePoints.forEach(p => ctx.lineTo(p.x, p.y));
+  ctx.lineTo(width, height);
+
+  let grad = ctx.createLinearGradient(0, height * 0.6, 0, height);
+  grad.addColorStop(0, "#2c3138");
+  grad.addColorStop(1, "#3e454d");
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Edge detail
+  ctx.strokeStyle = "rgba(20, 25, 30, 0.2)";
+  ctx.lineWidth = 1;
+  for (let l = 0; l < 4; l++) {
+    ctx.beginPath();
+    edgePoints.forEach((p, idx) => {
+      let ox = (Math.random() - 0.5) * 6;
+      let oy = (Math.random() - 0.5) * 10;
+      if (idx === 0) ctx.moveTo(p.x + ox, p.y + oy);
+      else ctx.lineTo(p.x + ox, p.y + oy);
+    });
+    ctx.stroke();
+  }
+  return edgePoints;
+}
+
+// --- 6. HEAVY DIAGONAL FOREGROUND ---
+
+function drawHeavyForeground() {
+  ctx.save();
+
+  ctx.beginPath();
+  ctx.moveTo(0, height);
+
+  let startY = height * 0.5;
+  ctx.lineTo(0, startY);
+
+  let endX = width * 0.45;
+  let endY = height + 100;
+
+  for (let i = 0; i <= 100; i++) {
+    let t = i / 100;
+    let x = lerp(0, endX, t);
+    let yLine = lerp(startY, endY, t);
+
+    let n = (Math.random() - 0.5) * 20 + fractalNoise(x, 0.1, 2) * 40;
+    if (i > 30 && i < 50) n -= 30;
+
+    ctx.lineTo(x, yLine + n);
+  }
+
+  ctx.lineTo(0, height + 100);
+  ctx.closePath();
+
+  let grad = ctx.createLinearGradient(0, 0, width * 0.5, height);
+  grad.addColorStop(0, "#0d1114");
+  grad.addColorStop(1, "#1a1d21");
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  ctx.clip();
+  for (let k = 0; k < 150; k++) {
+    let rx = Math.random() * endX;
+    let ry = startY + Math.random() * (height - startY);
+    if (Math.random() > 0.5) {
+      brushLine(rx, ry, rx + 20 + Math.random() * 20, ry + 20, 3, 0.2);
+    }
+  }
+
+  ctx.restore();
+}
+
+// --- 7. SUN ---
+
+function drawSun() {
+  let x = width * 0.75;
+  let y = height * 0.2;
+  let r = Math.min(width, height) * 0.05;
+
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(180, 40, 40, 0.85)";
+  ctx.fill();
+
+  for (let i = 0; i < 300; i++) {
+    let ang = Math.random() * Math.PI * 2;
+    let rad = Math.random() * r;
+    let sx = x + Math.cos(ang) * rad;
+    let sy = y + Math.sin(ang) * rad;
+    ctx.fillStyle = "rgba(160, 30, 30, 0.15)";
+    ctx.fillRect(sx, sy, 2, 2);
+  }
+}
+
+// --- 8. MASTER PAINTER ---
+
+async function paintLandscape() {
+  ctx.fillStyle = "#F3F1E8";
+  ctx.fillRect(0, 0, width, height);
+
+  drawSun();
+
+  // Mist
+  for (let i = 0; i < 15; i++) {
+    let x = Math.random() * width;
+    let y = height / 2 + (Math.random() - 0.5) * 150;
+    let r = 100 + Math.random() * 200;
+    let g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, "rgba(200, 210, 230, 0.12)");
+    g.addColorStop(1, "rgba(200, 210, 230, 0)");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+
+drawSharpMountain(height * 0.60, 105, "rgba(164, 178, 200, 0.62)", "rgba(164, 178, 200, 0.02)", 0.0042, 1.05);
+drawSharpMountain(height * 0.70, 135, "rgba(110, 130, 160, 0.78)", "rgba(110, 130, 160, 0.14)", 0.0052, 0.95);
+drawSharpMountain(height * 0.75, 65, "rgba(100, 110, 140, 0.82)", "rgba(100, 110, 140, 0.2)", 0.002, 0.65);
+
+
+  let midEdge = drawMidGround();
+  await wait(300);
+
+  // Mid-ground trees (slightly smaller so foreground reads closer)
+  let idx1 = Math.floor(midEdge.length * 0.82);
+  if (midEdge[idx1]) drawHybridTree(midEdge[idx1].x, midEdge[idx1].y, 48, -Math.PI/2 - 0.2, 4.5);
+
+  let idx2 = Math.floor(midEdge.length * 0.78);
+  if (midEdge[idx2]) drawHybridTree(midEdge[idx2].x, midEdge[idx2].y + 5, 34, -Math.PI/2, 3.8);
+
+  // Tiny distant ridge trees
+  for (let i = 0; i < 3; i++) {
+    let tx = width * 0.5 + Math.random() * width * 0.2;
+    let ty = height * 0.7 - noise(tx, 0.01) * 50 - 10;
+    brushLine(tx, ty, tx, ty - 8, 1, 0.3);
+  }
+
+  // Foreground cliff (paint LAST so it overlaps everything)
+  drawHeavyForeground();
+
+  // Closest tree on the cliff: BIG + THICK
+  ctx.save();
+  let cliffX = width * 0.16;
+  let cliffY = height * 0.83;
+  ctx.translate(cliffX, cliffY);
+  ctx.rotate(0.55);
+  drawHybridTree(0, 0, 95, -Math.PI/2, 9);
+  ctx.restore();
+
+  addGrain();
+}
+
+function addGrain() {
+  const imageData = ctx.getImageData(0, 0, width, height);
+  const data = imageData.data;
+  for (let i = 0; i < data.length; i += 4) {
+    const grain = (Math.random() - 0.5) * 10;
+    data[i] += grain;
+    data[i + 1] += grain;
+    data[i + 2] += grain;
+  }
+  ctx.putImageData(imageData, 0, 0);
+}
+
+function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+paintLandscape();
+
+let resizeTimer;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    location.reload();
+  }, 500);
+});
+</script>
+</body>
+</html>

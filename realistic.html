@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>1101₂</title>
+  <meta name="description" content="Portfolio of 1101₂: generative art, simulations and interfaces." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1' y='6' width='30' height='20' rx='2' fill='%232b2a27'/%3E%3Crect x='4' y='9' width='24' height='10' rx='1' fill='%23d9541e'/%3E%3Ccircle cx='11' cy='14' r='3' fill='%23efe8d6'/%3E%3Ccircle cx='21' cy='14' r='3' fill='%23efe8d6'/%3E%3C/svg%3E" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Courier+Prime:wght@400;700&family=Covered+By+Your+Grace&family=Michroma&family=VT323&display=swap" rel="stylesheet" />
+
+  <link id="crt-css-link" rel="stylesheet" href="crt/crt.css" />
+  <link rel="stylesheet" href="console/console.css" />
+  <script type="module" src="console/console.js"></script>
+</head>
+
+<body>
+  <main class="chassis" id="console">
+
+    <!-- ========== IDENT STRIP ========== -->
+    <header class="unit dark head">
+      <div class="nameplate">
+        <h1>1101<sub>2</sub></h1>
+        <p>Professional Idiot</p>
+      </div>
+      <div class="vfd well"><canvas id="vfd" role="img" aria-label="Status display"></canvas></div>
+      <div class="switches">
+        <div class="control">
+          <button class="bat" id="spkr" type="button" role="switch" aria-checked="true" aria-labelledby="spkr-label"><i></i></button>
+          <span class="legend" id="spkr-label">Spkr</span>
+        </div>
+        <div class="control">
+          <button class="rocker" id="power" type="button" role="switch" aria-checked="true" aria-labelledby="power-label"><i></i></button>
+          <span class="legend" id="power-label">Power</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- ========== MONITOR ========== -->
+    <section class="unit dark monitor" aria-label="Monitor">
+      <div class="bezel">
+        <div class="tube" id="monitor">
+          <div class="screen" id="screen" aria-live="polite"></div>
+          <div class="glass"></div>
+        </div>
+      </div>
+      <div class="controls">
+        <div class="control">
+          <div class="knob" id="bright" role="slider" tabindex="0" aria-label="Brightness" aria-valuemin="0" aria-valuemax="100" aria-valuenow="60"><i></i></div>
+          <span class="legend">Bright</span>
+        </div>
+        <div class="control">
+          <div class="knob" id="lines" role="slider" tabindex="0" aria-label="Scanlines" aria-valuemin="0" aria-valuemax="100" aria-valuenow="28"><i></i></div>
+          <span class="legend">Lines</span>
+        </div>
+        <div class="control">
+          <button class="push" id="degauss" type="button" aria-labelledby="degauss-label"></button>
+          <span class="legend" id="degauss-label">Degauss</span>
+        </div>
+        <i class="lamp green" id="monitor-lamp"></i>
+      </div>
+    </section>
+
+    <!-- ========== TAPE RACK: the projects ========== -->
+    <!-- To add a project: copy an <li>, or give one a data-href to make PLAY open it. -->
+    <section class="unit dark rack" aria-label="Projects">
+      <ol id="rack">
+        <li>
+          <button class="bay" type="button" data-href="watercolour/boids.html" data-art="mountain" data-tags="Boid Sim, Generative Art, JS">
+            <b>Mountain Wind</b>
+            <span>Boids simulation in a procedural ink-wash mountain art piece.</span>
+          </button>
+        </li>
+        <li>
+          <button class="bay" type="button" data-art="interface" data-tags="React, Framer Motion, CSS">
+            <b>Interface Study</b>
+            <span>Experimental UI toolkit exploring analog-inspired digital interactions and kinetic typography.</span>
+          </button>
+        </li>
+        <li>
+          <button class="bay" type="button" data-art="data" data-tags="D3.js, Canvas, Node.js">
+            <b>Data Canvas</b>
+            <span>Real-time visualization platform transforming complex datasets into navigable spatial environments.</span>
+          </button>
+        </li>
+        <li>
+          <button class="bay" type="button" data-art="sound" data-tags="Web Audio, P5.js, Arduino">
+            <b>Sound Form</b>
+            <span>Audio-reactive installation piece creating visual feedback loops between physical and digital space.</span>
+          </button>
+        </li>
+      </ol>
+    </section>
+
+    <!-- ========== TAPE DECK ========== -->
+    <section class="unit deck" aria-label="Tape deck">
+      <div class="bay-door">
+        <div class="well tape-well" id="well">
+          <i class="spindle"></i><i class="spindle"></i>
+          <span class="legend">Insert tape</span>
+          <div class="seat" id="seat"></div>
+        </div>
+        <div class="door"></div>
+      </div>
+      <div class="deck-row">
+        <div class="counter" id="counter" aria-hidden="true"><b>0</b><b>0</b><b>0</b></div>
+        <span class="indicator"><i class="lamp amber" id="loaded-lamp"></i><span class="legend">Loaded</span></span>
+        <span class="indicator"><i class="lamp green" id="ready-lamp"></i><span class="legend">Ready</span></span>
+      </div>
+      <div class="keys">
+        <button class="key" id="prev" type="button" aria-label="Previous tape"><svg viewBox="0 0 24 14" aria-hidden="true"><path d="M12 0v14L1 7zM23 0v14L12 7z"/></svg><span>Prev</span></button>
+        <a class="key play" id="play" aria-disabled="true"><svg viewBox="0 0 24 14" aria-hidden="true"><path d="M6 0l13 7-13 7z"/></svg><span>Play</span></a>
+        <button class="key" id="next" type="button" aria-label="Next tape"><svg viewBox="0 0 24 14" aria-hidden="true"><path d="M1 0l11 7L1 14zM12 0l11 7-11 7z"/></svg><span>Next</span></button>
+        <button class="key" id="eject" type="button"><svg viewBox="0 0 24 14" aria-hidden="true"><path d="M12 0l9 8H3zM3 10h18v4H3z"/></svg><span>Eject</span></button>
+      </div>
+    </section>
+
+    <!-- ========== SKY ========== -->
+    <section class="unit sky" aria-label="Sky">
+      <figure>
+        <div class="bezel small"><div class="tube mono" id="moon-tube">
+          <div class="readout">
+            <canvas id="moon" role="img" aria-label="The moon tonight"></canvas>
+            <dl id="moon-data"></dl>
+          </div>
+          <div class="glass"></div>
+        </div></div>
+        <figcaption class="legend">Lunar phase</figcaption>
+      </figure>
+      <figure>
+        <div class="bezel small"><div class="tube mono" id="orbit-tube">
+          <canvas id="orbits" role="img" aria-label="Positions of the planets today"></canvas>
+          <div class="glass"></div>
+        </div></div>
+        <figcaption class="legend">Planets now, not to scale</figcaption>
+      </figure>
+      <fieldset class="phosphor">
+        <legend class="legend">Phosphor</legend>
+        <label><input type="radio" name="phosphor" value="green" checked /><span>P1<br />Green</span></label>
+        <label><input type="radio" name="phosphor" value="amber" /><span>P3<br />Amber</span></label>
+        <label><input type="radio" name="phosphor" value="white" /><span>P4<br />White</span></label>
+      </fieldset>
+    </section>
+
+    <!-- ========== SPACE WEATHER ========== -->
+    <section class="unit weather" aria-label="Space weather">
+      <div class="gauges">
+        <figure><div class="gauge" id="wind"></div><figcaption class="legend">Solar wind</figcaption></figure>
+        <figure><div class="gauge" id="kp"></div><figcaption class="legend">Geomagnetic</figcaption></figure>
+      </div>
+      <div class="flare">
+        <span class="legend">Solar flare</span>
+        <ol id="flare" role="img" aria-label="Solar flare class">
+          <li><i class="lamp green"></i>A</li><li><i class="lamp green"></i>B</li><li><i class="lamp amber"></i>C</li><li><i class="lamp amber"></i>M</li><li><i class="lamp red"></i>X</li>
+        </ol>
+      </div>
+      <p class="feed"><i class="lamp" id="feed-lamp" role="img" aria-label="Waiting for data"></i><span class="legend">NOAA feed</span></p>
+    </section>
+
+    <!-- ========== SERVICE CARD ========== -->
+    <section class="unit dark about" aria-labelledby="about-title">
+      <article class="card">
+        <h2 id="about-title">Background</h2>
+        <p>With a foundation in both design and engineering, I approach each project as an opportunity to push the boundaries of what's possible in the browser. My work spans interactive installations, data visualization, and experimental interfaces.</p>
+        <p>Previously at Studio XYZ and Agency ABC. Currently available for select freelance projects and collaborations.</p>
+        <p>When not coding, you'll find me exploring brutalist architecture, collecting vintage synthesizers, or experimenting with generative art.</p>
+      </article>
+    </section>
+
+    <!-- ========== COMMS ========== -->
+    <nav class="unit comms" aria-label="Contact">
+      <span class="legend">Comms</span>
+      <div class="cues">
+        <a class="cue" href="#">Email</a>
+        <a class="cue" href="#">GitHub</a>
+        <a class="cue" href="#">LinkedIn</a>
+        <a class="cue" href="#">Twitter</a>
+      </div>
+    </nav>
+  </main>
+
+  <!-- picture wobble for the degauss button -->
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+    <filter id="wobble" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence type="turbulence" baseFrequency="0.006 0.014" numOctaves="1" seed="4" result="n" />
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="0" xChannelSelector="R" yChannelSelector="G" />
+    </filter>
+  </svg>
+</body>
+</html>

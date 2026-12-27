@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <style>
+        body { 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            height: 100vh; 
+            background: #e0e0e0; 
+            margin: 0;
+            overflow: hidden;
+        }
+        canvas { 
+            box-shadow: 0 10px 40px rgba(0,0,0,0.3); 
+            background: #F3F1E8; /* Rice paper color */
+        }
+    </style>
+</head>
+<body>
+
+<canvas id="canvas" width="600" height="800"></canvas>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const width = canvas.width;
+const height = canvas.height;
+
+// --- 1. UTILITIES & NOISE ---
+
+const perm = new Uint8Array(512);
+for(let i=0; i<512; i++) perm[i] = Math.random() * 255;
+
+function lerp(a, b, t) { return a + (b - a) * (1 - Math.cos(t * Math.PI)) / 2; }
+
+function noise(x, scale) {
+    x = x * scale;
+    const i = Math.floor(x);
+    const f = x - i;
+    const n0 = perm[i & 255] / 255;
+    const n1 = perm[(i + 1) & 255] / 255;
+    return lerp(n0, n1, f);
+}
+
+function fractalNoise(x, scale, octaves) {
+    let v = 0;
+    let amp = 1;
+    let freq = 1;
+    let max = 0;
+    for(let i=0; i<octaves; i++) {
+        v += noise(x, scale * freq) * amp;
+        max += amp;
+        amp *= 0.5;
+        freq *= 2;
+    }
+    return v / max;
+}
+
+// --- 2. BRUSH ENGINE ---
+
+function brushLine(x1, y1, x2, y2, thickness, opacity) {
+    const dist = Math.hypot(x2 - x1, y2 - y1);
+    const steps = dist / 1.5; 
+    
+    for (let i = 0; i < steps; i++) {
+        const t = i / steps;
+        const x = x1 + (x2 - x1) * t;
+        const y = y1 + (y2 - y1) * t;
+        
+        // Pressure taper 
+        const pressure = 1 - Math.abs(t - 0.5) * 0.4; 
+        
+        // Randomize radius for rough paper bleed effect
+        const r = (thickness * pressure * 0.5) * (0.8 + Math.random() * 0.4);
+        
+        // "Dry Brush" skips 
+        if (Math.random() > 0.95) continue; 
+        
+        ctx.beginPath();
+        // Dark charcoal ink
+        ctx.fillStyle = `rgba(30, 35, 40, ${opacity * (0.4 + Math.random()*0.6)})`;
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+    }
+}
+
+// --- 3. BACKGROUND MOUNTAINS (Sharp & Misty) ---
+
+function drawSharpMountain(yBase, amplitude, colorStart, colorEnd, scale, jaggedness) {
+    let points = [];
+    
+    for (let x = 0; x <= width; x += 4) {
+        let n1 = fractalNoise(x, scale, 3);
+        // Ridged noise for sharp peaks
+        let n2 = Math.abs(fractalNoise(x, scale * 3, 4) - 0.5) * 2;
+        let combined = n1 - (n2 * jaggedness);
+        let y = yBase - (combined * amplitude);
+        points.push({x, y});
+    }
+
+    // Gradient Fill
+    ctx.beginPath();
+    ctx.moveTo(0, height); 
+    points.forEach(p => ctx.lineTo(p.x, p.y));
+    ctx.lineTo(width, height);
+    
+    let grad = ctx.createLinearGradient(0, yBase - amplitude, 0, yBase + 150);
+    grad.addColorStop(0, colorStart);
+    grad.addColorStop(0.6, colorEnd);
+    grad.addColorStop(1, "rgba(243, 241, 232, 0)"); 
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Jittery Outline
+    ctx.globalCompositeOperation = 'multiply';
+    let layers = 3;
+    for (let i = 0; i < layers; i++) {
+        ctx.beginPath();
+        points.forEach((p, idx) => {
+            let xJitter = (Math.random() - 0.5) * 4; 
+            let yJitter = (Math.random() - 0.5) * 6; 
+            let wave = Math.sin(idx * 0.1 + i) * 2; 
+            
+            if(idx===0) ctx.moveTo(p.x + xJitter, p.y + yJitter + wave);
+            else ctx.lineTo(p.x + xJitter, p.y + yJitter + wave);
+        });
+        ctx.strokeStyle = colorStart.replace(/[\d.]+\)$/g, "0.15)"); 
+        ctx.stroke();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+}
+
+// --- 4. TREE GENERATOR (Fixed Orientation) ---
+
+function drawHybridTree(x, y, size, angle, widthArg) {
+    function branch(x, y, len, angle, wid) {
+        if (len < 5) return;
+
+        let endX = x + Math.cos(angle) * len;
+        let endY = y + Math.sin(angle) * len;
+        
+        // "Knee" logic (Gnarled look)
+        let midX = (x + endX) / 2 + (Math.random() - 0.5) * len * 0.4;
+        let midY = (y + endY) / 2 + (Math.random() - 0.5) * len * 0.4;
+
+        brushLine(x, y, midX, midY, wid, 0.95);
+        brushLine(midX, midY, endX, endY, wid, 0.95);
+
+        // Recursion
+        if (Math.random() > 0.25) {
+            // Bias angle upwards slightly (-0.1) to fight gravity
+            branch(endX, endY, len * 0.75, angle - 0.5 - Math.random()*0.2 - 0.1, wid * 0.7);
+        }
+        if (Math.random() > 0.25) {
+            branch(endX, endY, len * 0.75, angle + 0.5 + Math.random()*0.2 - 0.1, wid * 0.7);
+        }
+        
+        // Pine Needles
+        if (len < 20) {
+            for(let k=0; k<7; k++) {
+                let lx = endX + (Math.random()-0.5)*30;
+                let ly = endY + (Math.random()-0.5)*25;
+                brushLine(lx, ly, lx+4, ly+3, 1.5, 0.6);
+            }
+        }
+    }
+    // Start the branch
+    branch(x, y, size, angle, widthArg);
+}
+
+// --- 5. FOREGROUND CLIFF (Organic Jitter) ---
+
+function drawOrganicForeground() {
+    let edgePoints = [];
+    
+    // Define the base slope line from Bottom-Center to Right-Mid
+    let startX = width * 0.1;
+    let endX = width + 50;
+    
+    // Create the "Master" ridge line
+    for (let i = 0; i <= 200; i++) {
+        let t = i / 200;
+        let x = startX + (endX - startX) * t;
+        
+        // Base slope calculation (Linear + Slight Curve)
+        let slopeY = height - (t * (height * 0.7)); 
+        
+        // Add strong organic noise
+        let n = fractalNoise(x, 0.015, 4) * 60;
+        
+        let y = slopeY + n;
+        
+        // Store only the valid on-screen points for tree placement
+        if(x < width) edgePoints.push({x, y});
+    }
+
+    // Draw the Solid Fill first
+    ctx.beginPath();
+    ctx.moveTo(width, height); // Bottom Right
+    ctx.lineTo(startX, height); // Bottom Left-ish
+    edgePoints.forEach(p => ctx.lineTo(p.x, p.y)); // The Ridge
+    ctx.lineTo(width, 0); // Top Right
+    ctx.closePath();
+    
+    // Deep Charcoal Gradient
+    let grad = ctx.createLinearGradient(0, 0, 0, height);
+    grad.addColorStop(0, "#1a1d21");
+    grad.addColorStop(1, "#2F353B");
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Draw "Wet Jitter" layers on the edge
+    // This makes the edge look fuzzy and inked, not vector-perfect
+    ctx.strokeStyle = "rgba(20, 25, 30, 0.15)";
+    ctx.lineWidth = 1;
+    
+    let layers = 10; // More layers = more organic blur
+    for(let l=0; l<layers; l++) {
+        ctx.beginPath();
+        edgePoints.forEach((p, idx) => {
+            // Random offset per point per layer
+            let ox = (Math.random() - 0.5) * 8;
+            let oy = (Math.random() - 0.5) * 12;
+            
+            // Smooth wavy offset
+            let wave = Math.sin(idx * 0.05 + l) * 5;
+            
+            if (idx===0) ctx.moveTo(p.x + ox, p.y + oy + wave);
+            else ctx.lineTo(p.x + ox, p.y + oy + wave);
+        });
+        ctx.stroke();
+    }
+
+    // Add textural scratches inside
+    ctx.save();
+    ctx.clip(); // Clip to the solid shape we just drew
+    for(let i=0; i<400; i++) {
+        let rx = width * 0.1 + Math.random() * width;
+        let ry = height * 0.2 + Math.random() * height;
+        // Draw vertical-ish dry brush lines
+        if(Math.random() > 0.5) {
+            brushLine(rx, ry, rx, ry + 15 + Math.random()*20, 2, 0.1);
+        }
+    }
+    ctx.restore();
+    
+    return edgePoints;
+}
+
+// --- 6. MASTER PAINTER ---
+
+async function paintLandscape() {
+    ctx.fillStyle = "#F3F1E8";
+    ctx.fillRect(0,0,width,height);
+
+    // Background Mist
+    for(let i=0; i<15; i++) {
+        let x = Math.random() * width;
+        let y = Math.random() * height/2;
+        let r = 80 + Math.random() * 150;
+        let g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, "rgba(200, 210, 230, 0.08)");
+        g.addColorStop(1, "rgba(200, 210, 230, 0)");
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
+    }
+
+    // Sharp Mountains
+    drawSharpMountain(300, 140, "rgba(164, 178, 200, 0.7)", "rgba(164, 178, 200, 0.1)", 0.005, 0.9);
+    await wait(200);
+
+    drawSharpMountain(500, 160, "rgba(110, 130, 160, 0.8)", "rgba(110, 130, 160, 0.15)", 0.007, 0.7);
+    await wait(200);
+
+    // Organic Foreground
+    let cliffEdge = drawOrganicForeground();
+    await wait(300);
+
+    // Trees
+    // NOTE: -Math.PI/2 is STRAIGHT UP in Canvas
+    
+    // 1. High Tree (Top Right)
+    let p1 = cliffEdge[Math.floor(cliffEdge.length * 0.9)];
+    // Angle: Up (-PI/2) tilted slightly right (+0.2)
+    if(p1) drawHybridTree(p1.x, p1.y, 50, -Math.PI/2 + 0.2, 7);
+    
+    // 2. Mid Tree
+    let p2 = cliffEdge[Math.floor(cliffEdge.length * 0.65)];
+    // Angle: Straight Up
+    if(p2) drawHybridTree(p2.x, p2.y, 45, -Math.PI/2, 6);
+
+    // 3. Low Bent Tree
+    let p3 = cliffEdge[Math.floor(cliffEdge.length * 0.3)];
+    if(p3) {
+        ctx.save();
+        ctx.translate(p3.x, p3.y);
+        ctx.rotate(-0.6); // Rotate context to lean left/out
+        // Draw tree growing "Up" relative to the rotated context
+        drawHybridTree(0, 0, 75, -Math.PI/2, 8);
+        ctx.restore();
+    }
+
+    addGrain();
+}
+
+function addGrain() {
+    const imageData = ctx.getImageData(0, 0, width, height);
+    const data = imageData.data;
+    for (let i = 0; i < data.length; i += 4) {
+        const grain = (Math.random() - 0.5) * 12;
+        data[i] += grain;
+        data[i+1] += grain;
+        data[i+2] += grain;
+    }
+    ctx.putImageData(imageData, 0, 0);
+}
+
+function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+paintLandscape();
+
+</script>
+</body>
+</html>

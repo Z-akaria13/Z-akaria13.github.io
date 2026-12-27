@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>1101₂ / Arcade</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%231b1924' d='M0 0h16v16H0z'/%3E%3Cpath fill='%234fdb72' d='M2 9h8v3H2zM7 4h3v5H7z'/%3E%3Cpath fill='%23cf4a1c' d='M12 4h2v2h-2z'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="../console/pixel.css" />
+  <style>
+    .pad { touch-action: none; }
+    body { overscroll-behavior: none; }
+    /* Full window: just the game, no cabinet */
+    body.big { background: #0e0c14; }
+    .big .rig > :is(button, a, .pad) { display: none; }
+    #leave { display: none; position: fixed; top: 14px; right: 16px; padding: 6px 10px; border: 0; background: none; color: #7d7b86; font: 14px/1 ui-monospace, Consolas, monospace; cursor: pointer; }
+    #leave:hover, #leave:focus-visible { color: #f7f1d8; }
+    .big #leave { display: block; }
+  </style>
+  <script type="module" src="arcade.js"></script>
+</head>
+<body>
+  <main class="rig" id="rig">
+    <h1 class="quiet">Arcade</h1>
+    <canvas id="picture" role="img" aria-label="An arcade cabinet with three games: Snake, Quadris and Pong"></canvas>
+    <div class="pad" id="stick"></div>
+    <button id="a" type="button" aria-label="A button"></button>
+    <button id="b" type="button" aria-label="B button"></button>
+    <button id="menu" type="button" aria-label="Back to the game list"></button>
+    <button id="sound" type="button" role="switch" aria-checked="true" aria-label="Sound"></button>
+    <button id="full" type="button" aria-label="Fill the window, without the cabinet"></button>
+    <a id="exit" href="../index.html" aria-label="Leave the arcade"></a>
+    <p class="quiet">Arrow keys or WASD to move. Space or X is B, Enter or Z is A. Escape goes back, P pauses, M mutes, F fills the window.</p>
+    <p class="quiet" id="status" role="status"></p>
+  </main>
+  <button id="leave" type="button">Back to the cabinet (F)</button>
+</body>
+</html>

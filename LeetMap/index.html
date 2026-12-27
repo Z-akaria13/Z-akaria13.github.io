@@ -1,0 +1,598 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Infinite Sparse Flat-Top Hex Painter (baked-edge PNGs, overlap seams)</title>
+  <style>
+    html, body { margin:0; height:100%; background:#111; color:#ddd; font-family: system-ui, sans-serif; }
+    canvas { display:block; width:100vw; height:100vh; cursor:crosshair; }
+    #ui{
+      position:fixed; left:12px; top:10px; z-index:10;
+      background:rgba(0,0,0,.62); padding:10px 12px; border-radius:10px;
+      user-select:none; line-height:1.25; max-width: 860px;
+      box-shadow: 0 8px 30px rgba(0,0,0,.35);
+    }
+    .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:8px; }
+    .hint{ opacity:.85; font-size:13px; }
+    .kbd{ padding:1px 6px; border:1px solid rgba(255,255,255,.25); border-radius:6px; font-family:ui-monospace, SFMono-Regular, Menlo, monospace; }
+    label { font-size:12px; opacity:.9; display:flex; gap:6px; align-items:center; }
+    input[type="file"]{ font-size:12px; max-width: 190px; }
+    button{
+      background:#222; color:#ddd; border:1px solid rgba(255,255,255,.18);
+      padding:6px 10px; border-radius:8px; cursor:pointer;
+    }
+    button:hover{ border-color: rgba(255,255,255,.35); }
+    .pill{ padding:2px 8px; border-radius:999px; background:rgba(255,255,255,.08); font-size:12px; opacity:.9; }
+  </style>
+</head>
+<body>
+  <div id="ui">
+    <div>
+      <b>Flat-top hex painter</b>
+      <span class="pill">active window: 100×100</span>
+      <span class="pill">PNG anchored by bottom-left</span>
+      <span class="pill">seam overlap: 1px</span>
+    </div>
+    <div class="hint">
+      Paint: <span class="kbd">LMB drag</span> &nbsp;
+      Pan: <span class="kbd">RMB drag</span> &nbsp;
+      Zoom: <span class="kbd">Wheel</span><br/>
+      Brush:
+      <span class="kbd">1</span> Grass (erase),
+      <span class="kbd">2</span> Water,
+      <span class="kbd">3</span> Sand,
+      <span class="kbd">4</span> Rock,
+      <span class="kbd">5</span> Mountain
+      &nbsp;|&nbsp; If you still see double seams, set overlap to 2px in code.
+    </div>
+
+    <div class="row hint">
+      <button id="exportBtn">Export (JSON + PNGs bundled)</button>
+      <label><input id="importFile" type="file" accept="application/json"> Import</label>
+      <span id="status"></span>
+    </div>
+
+    <div class="row hint">
+      <label>Grass PNG <input data-type="1" class="asset" type="file" accept="image/png,image/webp"></label>
+      <label>Water PNG <input data-type="2" class="asset" type="file" accept="image/png,image/webp"></label>
+      <label>Sand PNG <input data-type="3" class="asset" type="file" accept="image/png,image/webp"></label>
+      <label>Rock PNG <input data-type="4" class="asset" type="file" accept="image/png,image/webp"></label>
+      <label>Mountain PNG <input data-type="5" class="asset" type="file" accept="image/png,image/webp"></label>
+    </div>
+
+    <div class="hint" style="margin-top:6px; opacity:.75">
+      Bundled exports embed PNGs as base64 in JSON (can get large).
+    </div>
+  </div>
+
+  <canvas id="c"></canvas>
+
+<script>
+(() => {
+  // --------------------------
+  // Your asset footprint sizes (these INCLUDE edges)
+  // --------------------------
+  const FACE_W = 64;
+  const FACE_H = 30;
+  const SIDE_H = 12;
+  const EXPECTED_GROUND_H = FACE_H + SIDE_H;
+
+  // IMPORTANT: overlap to prevent double-thick seams with baked borders.
+  // If seams still look double: try 2.
+  const EDGE_OVERLAP_X = 1;
+  const EDGE_OVERLAP_Y = 1;
+
+  // Flat-top footprint polygon (for hover/picking only; NOT drawn as art)
+  const TOP_POLY_LOCAL = [
+    { x: FACE_W * 0.25, y: 0 },
+    { x: FACE_W * 0.75, y: 0 },
+    { x: FACE_W,        y: FACE_H * 0.5 },
+    { x: FACE_W * 0.75, y: FACE_H },
+    { x: FACE_W * 0.25, y: FACE_H },
+    { x: 0,             y: FACE_H * 0.5 },
+  ];
+
+  // --------------------------
+  // GRID LAYOUT (flat-top odd-q, rows horizontal)
+  // We intentionally overlap neighbors a bit so baked edges overprint instead of doubling.
+  // --------------------------
+  const STEP_X = FACE_W * 0.75 - EDGE_OVERLAP_X;   // was 48; now 47 by default
+  const STEP_Y = FACE_H - EDGE_OVERLAP_Y;          // was 32; now 31 by default
+  const COL_Y_OFFSET = STEP_Y * 0.5;               // stays consistent with STEP_Y
+
+  // World origin is BOTTOM-LEFT of cell (0,0)
+  let ORIGIN_BL_X = 240;
+  let ORIGIN_BL_Y = 220;
+
+  function cellBottomLeftWorld(c, r) {
+    const yOff = (c & 1) ? COL_Y_OFFSET : 0;
+    return {
+      x: ORIGIN_BL_X + c * STEP_X,
+      y: ORIGIN_BL_Y + r * STEP_Y + yOff
+    };
+  }
+
+  function expectedTopLeftFromBottomLeft(blX, blY) {
+    return { x: blX, y: blY - EXPECTED_GROUND_H };
+  }
+
+  function topPolyWorld(c, r) {
+    const bl = cellBottomLeftWorld(c, r);
+    const tl = expectedTopLeftFromBottomLeft(bl.x, bl.y);
+    return TOP_POLY_LOCAL.map(p => ({ x: tl.x + p.x, y: tl.y + p.y }));
+  }
+
+  // --------------------------
+  // Types + sparse storage (default = grass everywhere)
+  // --------------------------
+  const TILE = { GRASS:1, WATER:2, SAND:3, ROCK:4, MOUNTAIN:5 };
+  const DEFAULT_TYPE = TILE.GRASS;
+  const TYPE_NAME = { 1:"Grass", 2:"Water", 3:"Sand", 4:"Rock", 5:"Mountain" };
+
+  const overrides = new Map(); // "c,r" -> { type }
+  const key = (c,r) => `${c},${r}`;
+
+  function getCellType(c, r) {
+    const o = overrides.get(key(c,r));
+    return o ? o.type : DEFAULT_TYPE;
+  }
+  function setCellType(c, r, type) {
+    const k = key(c,r);
+    if (type === DEFAULT_TYPE) overrides.delete(k);
+    else overrides.set(k, { type });
+  }
+
+  // --------------------------
+  // Active 100x100 window (keeps things fast and bounded)
+  // --------------------------
+  const WIN_W = 100;
+  const WIN_H = 100;
+  const WIN_MARGIN = 20;
+  let winCol0 = -Math.floor(WIN_W/2);
+  let winRow0 = -Math.floor(WIN_H/2);
+
+  function approxCellFromWorld(worldX, worldY) {
+    const c = Math.round((worldX - ORIGIN_BL_X) / STEP_X);
+    const off = (c & 1) ? COL_Y_OFFSET : 0;
+    const r = Math.round((worldY - ORIGIN_BL_Y - off) / STEP_Y);
+    return { c, r };
+  }
+
+  function updateWindowToFollow(viewCenterWorldX, viewCenterWorldY) {
+    const center = approxCellFromWorld(viewCenterWorldX, viewCenterWorldY);
+
+    const cMin = winCol0 + WIN_MARGIN;
+    const cMax = winCol0 + WIN_W - 1 - WIN_MARGIN;
+    const rMin = winRow0 + WIN_MARGIN;
+    const rMax = winRow0 + WIN_H - 1 - WIN_MARGIN;
+
+    if (center.c < cMin || center.c > cMax || center.r < rMin || center.r > rMax) {
+      winCol0 = center.c - Math.floor(WIN_W/2);
+      winRow0 = center.r - Math.floor(WIN_H/2);
+    }
+  }
+
+  function inWindow(c, r) {
+    return (
+      c >= winCol0 && c < winCol0 + WIN_W &&
+      r >= winRow0 && r < winRow0 + WIN_H
+    );
+  }
+
+  // --------------------------
+  // Assets: baked edges, bottom-left anchored
+  // --------------------------
+  const assets = {
+    img:     { 1:null, 2:null, 3:null, 4:null, 5:null },
+    dataURL: { 1:null, 2:null, 3:null, 4:null, 5:null },
+    maxOverhang: 0
+  };
+
+  function recomputeOverhang() {
+    let max = 0;
+    for (const t of [1,2,3,4,5]) {
+      const img = assets.img[t];
+      if (img && img.height) max = Math.max(max, Math.max(0, img.height - EXPECTED_GROUND_H));
+    }
+    assets.maxOverhang = max;
+  }
+
+  async function fileToDataURL(file) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result));
+      r.onerror = reject;
+      r.readAsDataURL(file);
+    });
+  }
+
+  async function loadImageFromDataURL(dataURL) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = dataURL;
+    });
+  }
+
+  async function setAsset(type, file) {
+    const dataURL = await fileToDataURL(file);
+    const img = await loadImageFromDataURL(dataURL);
+    assets.dataURL[type] = dataURL;
+    assets.img[type] = img;
+    recomputeOverhang();
+  }
+
+  // --------------------------
+  // Canvas + camera
+  // --------------------------
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  const statusEl = document.getElementById('status');
+
+  const cam = { x: 0, y: 0, scale: 1 };
+
+  function resize() {
+    const dpr = Math.max(1, Math.floor(window.devicePixelRatio || 1));
+    canvas.width  = Math.floor(canvas.clientWidth  * dpr);
+    canvas.height = Math.floor(canvas.clientHeight * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+
+  function screenToWorld(sx, sy) {
+    return { x: sx / cam.scale + cam.x, y: sy / cam.scale + cam.y };
+  }
+
+  // --------------------------
+  // Picking: polygon test on expected footprint (not image bounds)
+  // --------------------------
+  function pointInPoly(px, py, poly) {
+    let inside = false;
+    for (let i=0, j=poly.length-1; i<poly.length; j=i++) {
+      const xi=poly[i].x, yi=poly[i].y;
+      const xj=poly[j].x, yj=poly[j].y;
+      const intersect = ((yi>py)!==(yj>py)) &&
+        (px < (xj-xi)*(py-yi)/((yj-yi)||1e-12) + xi);
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
+  function pickTile(worldX, worldY) {
+    const approx = approxCellFromWorld(worldX, worldY);
+    const R = 2;
+    let best = null;
+
+    for (let dc=-R; dc<=R; dc++) {
+      const c = approx.c + dc;
+      const off = (c & 1) ? COL_Y_OFFSET : 0;
+      const rCenter = Math.round((worldY - ORIGIN_BL_Y - off) / STEP_Y);
+
+      for (let dr=-R; dr<=R; dr++) {
+        const r = rCenter + dr;
+        if (!inWindow(c, r)) continue;
+
+        const poly = topPolyWorld(c, r);
+        if (pointInPoly(worldX, worldY, poly)) {
+          const bl = cellBottomLeftWorld(c, r);
+          if (!best || bl.y > best.blY) best = { c, r, blY: bl.y };
+        }
+      }
+    }
+    return best ? { c: best.c, r: best.r } : null;
+  }
+
+  // --------------------------
+  // Drawing: NO extra edges; just PNGs.
+  // (Fallback is only if missing asset.)
+  // --------------------------
+  function drawPoly(fill, pts, stroke) {
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i=1;i<pts.length;i++) ctx.lineTo(pts[i].x, pts[i].y);
+    ctx.closePath();
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.stroke(); }
+  }
+
+  function drawFallback(blX, blY) {
+    // super-minimal fallback: just a translucent footprint so you can see something
+    const tl = expectedTopLeftFromBottomLeft(blX, blY);
+    const poly = TOP_POLY_LOCAL.map(p => ({ x: tl.x + p.x, y: tl.y + p.y }));
+    drawPoly("rgba(255,255,255,.06)", poly, "rgba(255,255,255,.10)");
+  }
+
+  function drawTileAtCell(c, r) {
+    const bl = cellBottomLeftWorld(c, r);
+    const type = getCellType(c, r);
+    const img = assets.img[type];
+
+    if (img) {
+      // ✅ bottom-left pixel of PNG goes at the cell's bottom-left
+      ctx.drawImage(img, bl.x, bl.y - img.height);
+    } else {
+      drawFallback(bl.x, bl.y);
+    }
+  }
+
+  function drawHover(c, r) {
+    const poly = topPolyWorld(c, r);
+    ctx.lineWidth = 2;
+    drawPoly("rgba(255,255,255,.08)", poly, "rgba(255,255,255,.85)");
+    ctx.lineWidth = 1;
+  }
+
+  // --------------------------
+  // Render only visible cells within the active window
+  // --------------------------
+  function visibleRanges() {
+    const viewW = canvas.clientWidth / cam.scale;
+    const viewH = canvas.clientHeight / cam.scale;
+
+    const worldMinX = cam.x;
+    const worldMinY = cam.y;
+    const worldMaxX = cam.x + viewW;
+    const worldMaxY = cam.y + viewH;
+
+    const padX = FACE_W + 80;
+    const padY = EXPECTED_GROUND_H + assets.maxOverhang + 120;
+
+    const colMin = Math.floor((worldMinX - ORIGIN_BL_X - padX) / STEP_X) - 2;
+    const colMax = Math.ceil ((worldMaxX - ORIGIN_BL_X + padX) / STEP_X) + 2;
+
+    return { worldMinY, worldMaxY, colMin, colMax, padY };
+  }
+
+  let brush = TILE.GRASS;
+  let hover = null;
+  let painting = false;
+  let panning = false;
+  let lastPaintKey = null;
+  let panStart = null;
+
+  function render() {
+    const viewCenterWorldX = cam.x + (canvas.clientWidth / cam.scale) * 0.5;
+    const viewCenterWorldY = cam.y + (canvas.clientHeight / cam.scale) * 0.5;
+    updateWindowToFollow(viewCenterWorldX, viewCenterWorldY);
+
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.restore();
+
+    ctx.save();
+    
+    ctx.scale(cam.scale, cam.scale);
+    ctx.translate(-cam.x, -cam.y);
+    ctx.imageSmoothingEnabled = false;
+
+    const vr = visibleRanges();
+
+    const wColMin = winCol0;
+    const wColMax = winCol0 + WIN_W - 1;
+    const colMin = Math.max(vr.colMin, wColMin);
+    const colMax = Math.min(vr.colMax, wColMax);
+
+    const drawList = [];
+    for (let c = colMin; c <= colMax; c++) {
+      const off = (c & 1) ? COL_Y_OFFSET : 0;
+
+      const rowMinApprox = Math.floor((vr.worldMinY - ORIGIN_BL_Y - off - vr.padY) / STEP_Y) - 2;
+      const rowMaxApprox = Math.ceil ((vr.worldMaxY - ORIGIN_BL_Y - off + 80) / STEP_Y) + 2;
+
+      const wRowMin = winRow0;
+      const wRowMax = winRow0 + WIN_H - 1;
+      const rMin = Math.max(rowMinApprox, wRowMin);
+      const rMax = Math.min(rowMaxApprox, wRowMax);
+
+      for (let r = rMin; r <= rMax; r++) {
+        const bl = cellBottomLeftWorld(c, r);
+        drawList.push({ c, r, blX: bl.x, blY: bl.y });
+      }
+    }
+
+    // painter order: larger baseline Y draws last (covers behind)
+    drawList.sort((a,b) => (a.blY - b.blY) || (a.blX - b.blX));
+
+    for (const d of drawList) drawTileAtCell(d.c, d.r);
+    if (hover) drawHover(hover.c, hover.r);
+
+    ctx.restore();
+
+    statusEl.textContent =
+      `Brush: ${TYPE_NAME[brush]} | Hover: ${hover ? `${hover.c},${hover.r}` : "—"} | Overrides: ${overrides.size} | StepX=${STEP_X.toFixed(1)} StepY=${STEP_Y.toFixed(1)}`;
+
+    requestAnimationFrame(render);
+  }
+
+  // --------------------------
+  // Input
+  // --------------------------
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+  canvas.addEventListener('mousedown', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    const w = screenToWorld(sx, sy);
+
+    if (e.button === 2) {
+      panning = true;
+      panStart = { sx, sy, camX: cam.x, camY: cam.y };
+      return;
+    }
+    if (e.button === 0) {
+      painting = true;
+      const hit = pickTile(w.x, w.y);
+      if (hit) {
+        setCellType(hit.c, hit.r, brush);
+        lastPaintKey = key(hit.c, hit.r);
+      }
+    }
+  });
+
+  window.addEventListener('mouseup', () => {
+    painting = false;
+    panning = false;
+    panStart = null;
+    lastPaintKey = null;
+  });
+
+  canvas.addEventListener('mousemove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    const w = screenToWorld(sx, sy);
+
+    if (panning && panStart) {
+      const dx = (sx - panStart.sx) / cam.scale;
+      const dy = (sy - panStart.sy) / cam.scale;
+      cam.x = panStart.camX - dx;
+      cam.y = panStart.camY - dy;
+      return;
+    }
+
+    hover = pickTile(w.x, w.y);
+
+    if (painting && hover) {
+      const k = key(hover.c, hover.r);
+      if (k !== lastPaintKey) {
+        setCellType(hover.c, hover.r, brush);
+        lastPaintKey = k;
+      }
+    }
+  });
+
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+
+    const before = screenToWorld(sx, sy);
+    const zoom = Math.exp(-e.deltaY * 0.0015);
+    cam.scale = Math.min(3.0, Math.max(0.55, cam.scale * zoom));
+    const after = screenToWorld(sx, sy);
+
+    cam.x += (before.x - after.x);
+    cam.y += (before.y - after.y);
+  }, { passive:false });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === '1') brush = TILE.GRASS;
+    if (e.key === '2') brush = TILE.WATER;
+    if (e.key === '3') brush = TILE.SAND;
+    if (e.key === '4') brush = TILE.ROCK;
+    if (e.key === '5') brush = TILE.MOUNTAIN;
+  });
+
+  // --------------------------
+  // Export / Import bundle
+  // --------------------------
+  const exportBtn = document.getElementById('exportBtn');
+  const importFile = document.getElementById('importFile');
+
+  exportBtn.addEventListener('click', () => {
+    const payload = {
+      version: 3,
+      geometry: {
+        FACE_W, FACE_H, SIDE_H, EXPECTED_GROUND_H,
+        EDGE_OVERLAP_X, EDGE_OVERLAP_Y,
+        STEP_X, STEP_Y, COL_Y_OFFSET
+      },
+      origin: { ORIGIN_BL_X, ORIGIN_BL_Y },
+      camera: { ...cam },
+      window: { WIN_W, WIN_H, winCol0, winRow0 },
+      assets: { ...assets.dataURL },
+      overrides: [...overrides.entries()],
+      exportedAt: new Date().toISOString()
+    };
+
+    const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = "hex_world_bundle.json";
+    document.body.appendChild(a);
+    a.click();
+    URL.revokeObjectURL(a.href);
+    a.remove();
+  });
+
+  importFile.addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+
+    try {
+      const payload = JSON.parse(await file.text());
+      if (!payload || (payload.version !== 3 && payload.version !== 2 && payload.version !== 1)) {
+        throw new Error("Unknown bundle version.");
+      }
+
+      overrides.clear();
+      for (const [k, v] of (payload.overrides || [])) overrides.set(k, v);
+
+      for (const t of [1,2,3,4,5]) {
+        const url = payload.assets && payload.assets[String(t)];
+        assets.dataURL[t] = url || null;
+        assets.img[t] = url ? await loadImageFromDataURL(url) : null;
+      }
+      recomputeOverhang();
+
+      if (payload.camera) {
+        cam.x = payload.camera.x || 0;
+        cam.y = payload.camera.y || 0;
+        cam.scale = payload.camera.scale || 1;
+      }
+      if (payload.origin) {
+        ORIGIN_BL_X = payload.origin.ORIGIN_BL_X ?? ORIGIN_BL_X;
+        ORIGIN_BL_Y = payload.origin.ORIGIN_BL_Y ?? ORIGIN_BL_Y;
+      }
+      if (payload.window) {
+        winCol0 = payload.window.winCol0 ?? winCol0;
+        winRow0 = payload.window.winRow0 ?? winRow0;
+      }
+
+      e.target.value = "";
+      alert("Imported bundle successfully.");
+    } catch (err) {
+      console.error(err);
+      alert("Import failed: " + (err?.message || String(err)));
+    }
+  });
+
+  // Asset inputs
+  document.querySelectorAll('input.asset').forEach(inp => {
+    inp.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const type = Number(e.target.getAttribute('data-type'));
+      try {
+        await setAsset(type, file);
+        alert(`Loaded ${TYPE_NAME[type]} asset (${file.name}).`);
+      } catch (err) {
+        console.error(err);
+        alert("Failed to load image.");
+      }
+      e.target.value = "";
+    });
+  });
+
+  // --------------------------
+  // Boot
+  // --------------------------
+  function boot() {
+    resize();
+    ORIGIN_BL_X = canvas.clientWidth * 0.25;
+    ORIGIN_BL_Y = canvas.clientHeight * 0.35;
+    cam.x = 0; cam.y = 0; cam.scale = 1;
+    requestAnimationFrame(render);
+  }
+  boot();
+})();
+</script>
+</body>
+</html>

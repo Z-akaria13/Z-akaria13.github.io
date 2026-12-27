@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>1101_2 // MTN WIND</title>
+
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@300;600&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --paper: #F3F1E8;
+      --ink: #1a1a1a;
+      --seal-red: #a63737;
+    }
+
+    body {
+      margin: 0;
+      overflow: hidden;
+      background-color: var(--paper);
+      font-family: 'Noto Serif JP', serif;
+      cursor: default;
+    }
+
+    #enter-overlay{
+      position:fixed; inset:0;
+      z-index:999;
+      display:flex; align-items:center; justify-content:center;
+      background: rgba(243, 241, 232, 0.92);
+      backdrop-filter: blur(2px);
+      transition: opacity 0.6s ease;
+    }
+    #enter-overlay.leaving{ opacity:0; pointer-events:none; }
+    #enter-panel{
+      display:flex; flex-direction:column; align-items:center; gap:14px;
+      padding:22px 22px 18px;
+      border:2px solid rgba(26,26,26,0.18);
+      border-radius:12px;
+      background: rgba(243, 241, 232, 0.75);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.12);
+    }
+    #enter-title{
+      font-size:1.1rem;
+      letter-spacing:0.35em;
+      writing-mode: vertical-rl;
+      text-orientation: upright;
+      opacity:0.9;
+    }
+    #enter-btn{
+      font-family: 'Noto Serif JP', serif;
+      border:2px solid var(--seal-red);
+      background: transparent;
+      color: var(--seal-red);
+      padding:10px 14px;
+      border-radius:10px;
+      cursor:pointer;
+      transition: all 0.25s ease;
+    }
+    #enter-btn:hover{
+      background: var(--seal-red);
+      color: var(--paper);
+      transform: rotate(-1deg);
+    }
+    #enter-sub{
+      font-size:0.75rem;
+      opacity:0.6;
+      letter-spacing:0.1em;
+    }
+
+    canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+
+    #ui-layer {
+      position: absolute;
+      top: 40px;
+      right: 10px;
+      z-index: 60;
+      color: var(--ink);
+      opacity: 0.9;
+      writing-mode: vertical-rl;
+      text-orientation: upright;
+      font-size: 1.1rem;
+      letter-spacing: 0.4em;
+      user-select: none;
+      text-shadow: 0 0 20px var(--paper);
+    }
+
+    .hanko-row {
+      position: fixed;
+      bottom: 40px;
+      left: 40px;
+      display: flex;
+      gap: 12px;
+      z-index: 60;
+    }
+
+    .hanko-btn {
+      box-sizing: content-box;
+      padding: 0;
+      font-family: inherit;
+      cursor: pointer;
+      width: 44px;
+      height: 44px;
+      border: 2px solid var(--seal-red);
+      border-radius: 8px;
+      color: var(--seal-red);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 0.75rem;
+      transition: all 0.4s ease;
+      background: rgba(243, 241, 232, 0.85);
+      box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+    }
+
+    .hanko-btn:hover {
+      background: var(--seal-red);
+      color: var(--paper);
+      transform: rotate(-3deg);
+    }
+    .hanko-btn[aria-pressed="false"] { opacity: 0.55; text-decoration: line-through; }
+    .hanko-btn:focus-visible, #enter-btn:focus-visible { outline: 2px solid var(--seal-red); outline-offset: 3px; }
+
+    #loading {
+      position: fixed;
+      top: 40px; left: 40px;
+      z-index: 60;
+      color: #555;
+      font-size: 0.8rem;
+      opacity: 0;
+      transition: opacity 0.3s 0.15s;
+      pointer-events: none;
+    }
+    #loading.on { opacity: 0.8; }
+  </style>
+</head>
+
+<body>
+  <div id="ui-layer">山風 MOUNTAIN WIND</div>
+  <div id="loading" role="status">Painting...</div>
+  <div class="hanko-row">
+    <a href="../index.html" class="hanko-btn" title="Back" aria-label="Back to portfolio">戻</a>
+    <button id="sound-btn" class="hanko-btn" type="button" aria-label="Sound">音</button>
+    <button id="repaint-btn" class="hanko-btn" type="button" title="New painting" aria-label="Paint a new landscape">新</button>
+  </div>
+
+  <div id="enter-overlay">
+    <div id="enter-panel">
+      <div id="enter-title">山風</div>
+      <button id="enter-btn">Enter the mountains</button>
+      <div id="enter-sub">音 / sound enabled</div>
+    </div>
+  </div>
+
+  <canvas id="canvas"></canvas>
+
+  <script type="module">
+    import { paintLandscape } from "./landscape.js";
+
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d", { alpha: false });
+    const rand = (lo, hi) => lo + Math.random() * (hi - lo);
+
+    let width = 0;
+    let height = 0;
+
+    // ==========================================
+    // PART 1: THE PAINTING
+    // ==========================================
+
+    let seed = (Math.random() * 2 ** 32) >>> 0;
+    let scene = null;      // { back, front, ground, width, height }
+    let oldScene = null;   // fading out underneath a repaint
+    let fade = 1;
+    let painting = null;   // AbortController for the paint in progress
+
+    async function repaint() {
+      painting?.abort();
+      const job = painting = new AbortController();
+      const size = { width, height };
+      const loading = document.getElementById("loading");
+      loading.classList.add("on");
+
+      const painted = await paintLandscape({ ...size, seed, pixelRatio: window.devicePixelRatio || 1 }, job.signal);
+      if (!painted) return; // superseded by a newer repaint
+
+      loading.classList.remove("on");
+      release(oldScene);
+      oldScene = null;
+      if (running) {
+        oldScene = scene;
+        fade = 0;
+      } else {
+        release(scene);
+      }
+      scene = { ...painted, ...size };
+      if (!running) draw(1);
+    }
+
+    function release(s) {
+      s?.back.close?.();
+      s?.front.close?.();
+    }
+
+    // Terrain height under x. Scaled, so it stays right while a resize repaints.
+    function groundAt(x) {
+      if (!scene) return height;
+      const i = Math.round((x / width) * scene.width);
+      const last = scene.ground.length - 1;
+      return scene.ground[Math.max(0, Math.min(last, i))] * (height / scene.height);
+    }
+
+    function fit() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      if (width) {
+        // carry everyone over to the new size instead of respawning them
+        for (const b of [...herons, ...petals]) {
+          b.x = b.px = b.x * (w / width);
+          b.y = b.py = b.y * (h / height);
+        }
+      }
+      width = w;
+      height = h;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    // ==========================================
+    // PART 2: THE SIMULATION
+    // ==========================================
+    // Runs at a fixed 60 steps a second whatever the display's refresh rate;
+    // drawing interpolates between the last two steps. Speeds are px per step.
+
+    const STEP = 1000 / 60;
+    const PAD = 50; // how far off-screen things go before wrapping round
+
+    const HERON = {
+      count: 60,
+      color: "120, 130, 145",
+      maxSpeed: 3,
+      minSpeed: 1.2,
+      maxForce: 0.045,
+      view: 80,
+      sepDist: 50,
+      sepMult: 2.2,
+      aliMult: 1.4,
+      cohMult: 1.0,
+      wander: 0.05, // higher: looser flocks that split and re-form
+      sink: 0.006,
+      groundClearance: 130,
+      ceiling: 40
+    };
+    const PETAL = { count: 40, color: "180, 70, 70" };
+
+    const pointer = { x: 0, y: 0, active: false };
+    let tick = 0;
+
+    class Heron {
+      constructor() {
+        this.x = this.px = rand(0, width);
+        this.y = this.py = Math.max(20, groundAt(this.x) - HERON.groundClearance - rand(0, height * 0.45));
+        this.vx = Math.random() > 0.5 ? 2 : -2;
+        this.vy = rand(-0.25, 0.25);
+        this.ax = this.ay = 0;
+        this.ink = rand(0.55, 1);
+        this.heading = rand(0, Math.PI * 2); // wander direction
+        this.flap = rand(0, Math.PI * 2);
+        this.panic = 0;
+      }
+
+      // Reynolds steering: turn towards a direction at full speed
+      steer(dx, dy, limit, weight = 1) {
+        const m = Math.hypot(dx, dy);
+        if (m === 0) return; // no opinion, rather than "stop"
+        let sx = (dx / m) * HERON.maxSpeed - this.vx;
+        let sy = (dy / m) * HERON.maxSpeed - this.vy;
+        const f = Math.hypot(sx, sy);
+        if (f > limit) { sx *= limit / f; sy *= limit / f; }
+        this.ax += sx * weight;
+        this.ay += sy * weight;
+      }
+
+      think() {
+        const span = width + PAD * 2;
+        let sepX = 0, sepY = 0, aliX = 0, aliY = 0, cohX = 0, cohY = 0, seen = 0;
+
+        for (const o of herons) {
+          if (o === this) continue;
+          // shortest way round, so flocks hold together across the screen edge
+          let dx = o.x - this.x;
+          if (dx > span / 2) dx -= span;
+          else if (dx < -span / 2) dx += span;
+          const dy = o.y - this.y;
+          const d = Math.hypot(dx, dy);
+          if (d === 0 || d >= HERON.view) continue;
+          seen++;
+          aliX += o.vx; aliY += o.vy;
+          cohX += dx; cohY += dy;
+          if (d < HERON.sepDist) { sepX -= dx / (d * d); sepY -= dy / (d * d); }
+        }
+        if (seen) {
+          this.steer(sepX, sepY, HERON.maxForce, HERON.sepMult);
+          this.steer(aliX, aliY, HERON.maxForce, HERON.aliMult);
+          this.steer(cohX, cohY, HERON.maxForce, HERON.cohMult);
+        }
+
+        // Look along the flight path and pull up early, harder the closer it gets
+        let clearance = Infinity;
+        for (let t = 0; t <= 45; t += 15) {
+          clearance = Math.min(clearance, groundAt(this.x + this.vx * t) - (this.y + this.vy * t));
+        }
+        if (clearance < HERON.groundClearance) {
+          const s = Math.min(1.1, 1 - clearance / HERON.groundClearance);
+          this.ay -= 0.3 * s * s;
+        }
+        if (this.y < HERON.ceiling) this.ay += (HERON.ceiling - this.y) * 0.002;
+
+        // Birds prefer level flight, sink a touch, and never fly quite straight
+        this.ay += HERON.sink - this.vy * 0.012;
+        this.heading += rand(-0.2, 0.2);
+        this.ax += Math.cos(this.heading) * HERON.wander;
+        this.ay += Math.sin(this.heading) * HERON.wander * 0.5;
+
+        if (hoo.active && Math.hypot(hoo.x - this.x, hoo.y - this.y) < 600) {
+          this.steer(hoo.x - this.x, hoo.y - this.y, 0.06);
+        }
+        if (pointer.active) {
+          const dx = pointer.x - this.x;
+          const dy = pointer.y - this.y;
+          const d = Math.hypot(dx, dy);
+          if (d > 50 && d < 250) this.steer(dx, dy, 0.05);
+        }
+      }
+
+      move() {
+        this.px = this.x;
+        this.py = this.y;
+        this.vx += this.ax;
+        this.vy += this.ay;
+        this.ax = this.ay = 0;
+
+        this.panic *= 0.965;
+        const top = HERON.maxSpeed * (1 + this.panic);
+        const v = Math.hypot(this.vx, this.vy) || 0.001;
+        const k = v > top ? top / v : v < HERON.minSpeed ? HERON.minSpeed / v : 1;
+        this.vx *= k;
+        this.vy *= k;
+        this.x += this.vx;
+        this.y += this.vy;
+        wrap(this);
+
+        // beat harder when climbing or startled, glide when descending
+        this.flap += 0.10 + Math.max(0, -this.vy) * 0.08 + this.panic * 0.25;
+      }
+
+      startle(x, y) {
+        const dx = this.x - x;
+        const dy = this.y - y;
+        const d = Math.hypot(dx, dy) || 1;
+        const s = 1 - d / 320;
+        if (s <= 0) return;
+        this.vx += (dx / d) * s * 5;
+        this.vy += (dy / d) * s * 5;
+        this.panic = Math.max(this.panic, s);
+      }
+
+      draw(a) {
+        const s = 5;
+        const span = s * (1.15 + 0.4 * Math.sin(this.flap));
+        ctx.save();
+        ctx.translate(this.px + (this.x - this.px) * a, this.py + (this.y - this.py) * a);
+        ctx.rotate(Math.atan2(this.vy, this.vx));
+        ctx.fillStyle = `rgba(${HERON.color}, ${this.ink})`;
+        ctx.beginPath();
+        ctx.moveTo(s * 2.5, 0);
+        ctx.lineTo(-s, span);
+        ctx.lineTo(-s * 0.2, 0);
+        ctx.lineTo(-s, -span);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    class Petal {
+      constructor() {
+        this.reset();
+        this.y = this.py = rand(-20, height * 0.6);
+      }
+
+      reset() {
+        this.x = this.px = rand(-width * 0.2, width);
+        this.y = this.py = rand(-80, -10);
+        this.kx = this.ky = 0;           // leftover push from a click
+        this.phase = rand(0, Math.PI * 2);
+        this.lift = rand(0.8, 1.2);
+        this.angle = rand(0, Math.PI * 2);
+        this.spin = rand(-0.05, 0.05);
+        this.ink = rand(0.4, 1);
+        this.rest = 0;                   // steps left lying on the ground
+        this.fade = 1;
+      }
+
+      move() {
+        this.px = this.x;
+        this.py = this.y;
+
+        if (this.rest > 0) {
+          if (--this.rest < 60) this.fade = this.rest / 60;
+          if (this.rest === 0) this.reset();
+          return;
+        }
+
+        const gust = 1 + 0.35 * Math.sin(tick * 0.004) + 0.2 * Math.sin(tick * 0.011);
+        this.kx *= 0.95;
+        this.ky *= 0.95;
+        this.x += 1.1 * gust * this.lift + 0.35 * Math.sin(tick * 0.05 + this.phase) + this.kx;
+        this.y += 0.42 * this.lift + 0.2 * Math.sin(tick * 0.07 + this.phase) + this.ky;
+        this.angle += this.spin * gust;
+        wrap(this);
+
+        const floor = groundAt(this.x) - 1;
+        if (this.y >= floor && this.x >= 0 && this.x <= width) {
+          this.y = floor;
+          this.rest = Math.round(rand(150, 420));
+        }
+      }
+
+      startle(x, y) {
+        const dx = this.x - x;
+        const dy = this.y - y;
+        const d = Math.hypot(dx, dy) || 1;
+        const s = 1 - d / 320;
+        if (s <= 0) return;
+        this.kx += (dx / d) * s * 6;
+        this.ky += (dy / d) * s * 6 - s * 2;
+        this.rest = 0;
+        this.fade = 1;
+      }
+
+      draw(a) {
+        const s = 3;
+        ctx.save();
+        ctx.translate(this.px + (this.x - this.px) * a, this.py + (this.y - this.py) * a);
+        ctx.rotate(this.angle);
+        ctx.scale(0.55 + 0.45 * Math.abs(Math.cos(this.angle * 1.7 + this.phase)), 1); // tumbling
+        ctx.fillStyle = `rgba(${PETAL.color}, ${this.ink * this.fade})`;
+        ctx.beginPath();
+        ctx.moveTo(0, -s);
+        ctx.bezierCurveTo(s, -s, s, s, 0, s * 1.5);
+        ctx.bezierCurveTo(-s, s, -s, -s, 0, -s);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // Leave one side, arrive on the other, without a streak across the screen
+    function wrap(b) {
+      const span = width + PAD * 2;
+      const shift = b.x < -PAD ? span : b.x > width + PAD ? -span : 0;
+      b.x += shift;
+      b.px += shift;
+    }
+
+    // The Ho-o: a rare visitor the herons fall in behind
+    const hoo = {
+      active: false,
+      x: 0, y: 0, vx: 2, vy: 0,
+      tail: [],
+      wait: rand(10, 20) * 60, // steps until the next visit
+
+      move() {
+        if (!this.active) {
+          if (--this.wait > 0) return;
+          this.active = true;
+          this.x = -100;
+          this.y = height * rand(0.15, 0.45);
+          this.tail = [];
+          playShamisen();
+          return;
+        }
+        this.vy = Math.sin(this.x * 0.008);
+        this.x += this.vx;
+        this.y += this.vy;
+        this.tail.push({ x: this.x, y: this.y });
+        if (this.tail.length > 100) this.tail.shift();
+        if (this.x > width + 250) {
+          this.active = false;
+          this.wait = rand(45, 90) * 60;
+        }
+      },
+
+      draw(a) {
+        if (!this.active) return;
+        ctx.save();
+        ctx.translate((a - 1) * this.vx, (a - 1) * this.vy);
+        ctx.lineWidth = 1.5;
+        ctx.globalAlpha = 0.6;
+        [0, 20, 40].forEach((offset, idx) => {
+          ctx.beginPath();
+          ctx.strokeStyle = idx === 1 ? "rgba(180, 60, 60, 0.4)" : "rgba(160, 40, 40, 0.3)";
+          this.tail.forEach((pt, i) => {
+            const back = 1 - i / this.tail.length; // streamers gather at the body
+            ctx.lineTo(pt.x, pt.y + Math.sin(i * 0.1 + offset - tick * 0.03) * (12 + idx * 5) * Math.sqrt(back));
+          });
+          ctx.stroke();
+        });
+        ctx.globalAlpha = 1;
+        ctx.translate(this.x, this.y);
+        ctx.rotate(Math.atan2(this.vy, this.vx));
+        ctx.fillStyle = "rgba(160, 40, 40, 0.9)";
+        ctx.beginPath();
+        ctx.moveTo(20, 0); ctx.lineTo(-10, 10); ctx.lineTo(-5, 0); ctx.lineTo(-10, -10);
+        ctx.fill();
+        ctx.restore();
+      }
+    };
+
+    let herons = [];
+    let petals = [];
+
+    function step() {
+      tick++;
+      hoo.move();
+      for (const b of herons) b.think(); // everyone decides from the same moment...
+      for (const b of herons) b.move();  // ...then everyone moves
+      for (const p of petals) p.move();
+    }
+
+    function draw(a) {
+      ctx.drawImage(scene.back, 0, 0, width, height);
+      if (fade < 1) {
+        ctx.globalAlpha = 1 - fade;
+        ctx.drawImage(oldScene.back, 0, 0, width, height);
+        ctx.globalAlpha = 1;
+      }
+
+      ctx.globalCompositeOperation = "multiply";
+      hoo.draw(a);
+      for (const b of herons) b.draw(a);
+      for (const p of petals) p.draw(a);
+      ctx.globalCompositeOperation = "source-over";
+
+      if (fade < 1) {
+        ctx.globalAlpha = 1 - fade;
+        ctx.drawImage(oldScene.front, 0, 0, width, height);
+        ctx.globalAlpha = fade;
+      }
+      ctx.drawImage(scene.front, 0, 0, width, height);
+      ctx.globalAlpha = 1;
+    }
+
+    let running = false;
+    let last = 0;
+    let owed = 0;
+
+    function animate(now) {
+      const dt = Math.min(now - last, 100); // don't fast-forward after a hidden tab
+      last = now;
+      for (owed += dt; owed >= STEP; owed -= STEP) step();
+      if (fade < 1) {
+        fade = Math.min(1, fade + dt / 900);
+        if (fade === 1) { release(oldScene); oldScene = null; }
+      }
+      draw(owed / STEP);
+      requestAnimationFrame(animate);
+    }
+
+    // ==========================================
+    // PART 3: SOUND
+    // ==========================================
+
+    const sound = { ctx: null, master: null, buffer: null, on: readSoundPref() };
+
+    function readSoundPref() {
+      try { return localStorage.getItem("mtnwind-sound") !== "off"; } catch { return true; }
+    }
+
+    async function loadSound() {
+      try {
+        sound.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        sound.master = sound.ctx.createGain();
+        sound.master.gain.value = sound.on ? 1 : 0;
+        sound.master.connect(sound.ctx.destination);
+        const res = await fetch("shamisen.mp3");
+        if (!res.ok) throw new Error(`shamisen.mp3: ${res.status}`);
+        sound.buffer = await sound.ctx.decodeAudioData(await res.arrayBuffer());
+      } catch (err) {
+        console.warn("Playing without sound.", err);
+      }
+    }
+
+    function playShamisen(hold = 1.4, fadeTime = 12) {
+      if (!sound.buffer) return;
+      const now = sound.ctx.currentTime;
+      const src = sound.ctx.createBufferSource();
+      src.buffer = sound.buffer;
+      const gain = sound.ctx.createGain();
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.linearRampToValueAtTime(0.35, now + 0.005);
+      gain.gain.setValueAtTime(0.35, now + hold);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + hold + fadeTime);
+      src.connect(gain).connect(sound.master);
+      src.start(now);
+      src.stop(now + Math.min(sound.buffer.duration + 0.05, hold + fadeTime + 0.02));
+    }
+
+    const soundBtn = document.getElementById("sound-btn");
+    function showSoundState() {
+      soundBtn.setAttribute("aria-pressed", String(sound.on));
+      soundBtn.title = sound.on ? "Sound on" : "Sound off";
+      const note = document.getElementById("enter-sub"); // gone once inside
+      if (note) note.textContent = sound.on ? "音 / sound enabled" : "音 / sound off";
+    }
+    soundBtn.addEventListener("click", () => {
+      sound.on = !sound.on;
+      sound.master?.gain.setTargetAtTime(sound.on ? 1 : 0, sound.ctx.currentTime, 0.05);
+      try { localStorage.setItem("mtnwind-sound", sound.on ? "on" : "off"); } catch { /* not remembered */ }
+      showSoundState();
+    });
+    showSoundState();
+
+    // ==========================================
+    // PART 4: PAGE
+    // ==========================================
+
+    document.getElementById("repaint-btn").addEventListener("click", () => {
+      seed = (Math.random() * 2 ** 32) >>> 0;
+      repaint();
+    });
+
+    let resizeTimer;
+    window.addEventListener("resize", () => {
+      fit();
+      if (scene && !running) draw(1);
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        // a phone's address bar sliding away isn't worth a repaint
+        const barOnly = scene && width === scene.width && Math.abs(height - scene.height) < height * 0.2;
+        if (barOnly && matchMedia("(pointer: coarse)").matches) return;
+        repaint(); // same seed, so it's the same mountains
+      }, 250);
+    });
+
+    const track = e => { pointer.x = e.clientX; pointer.y = e.clientY; pointer.active = true; };
+    const letGo = () => { pointer.active = false; };
+    window.addEventListener("pointermove", track);
+    document.documentElement.addEventListener("pointerleave", letGo);
+    window.addEventListener("blur", letGo);
+    window.addEventListener("pointercancel", letGo);
+    window.addEventListener("pointerup", e => { if (e.pointerType !== "mouse") letGo(); });
+    canvas.addEventListener("pointerdown", e => {
+      if (e.pointerType !== "mouse") track(e);
+      for (const b of [...herons, ...petals]) b.startle(e.clientX, e.clientY);
+    });
+
+    fit();
+    repaint(); // starts behind the title card, so Enter is instant
+
+    let started = false;
+    async function startWorld() {
+      if (started) return;
+      started = true;
+      loadSound(); // never holds up the mountains
+      while (!scene) await new Promise(r => setTimeout(r, 30)); // usually painted already
+
+      herons = Array.from({ length: HERON.count }, () => new Heron());
+      petals = Array.from({ length: PETAL.count }, () => new Petal());
+      const overlay = document.getElementById("enter-overlay");
+      overlay.classList.add("leaving");
+      setTimeout(() => overlay.remove(), 700);
+
+      running = true;
+      last = performance.now();
+      requestAnimationFrame(animate);
+    }
+
+    const enterBtn = document.getElementById("enter-btn");
+    enterBtn.addEventListener("click", startWorld);
+    window.addEventListener("keydown", e => { if (e.key === "Enter") startWorld(); });
+    enterBtn.focus({ preventScroll: true });
+  </script>
+</body>
+</html>
