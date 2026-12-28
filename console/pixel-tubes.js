@@ -4,6 +4,8 @@ import * as part from "./pixel-parts.js";
 import { moonLight } from "./instruments.js";
 import { moon } from "./sky.js";
 import { renderMtnWindThumb } from "../MTNWIND_Postcard.js";
+import { critter, monster } from "../slime/sprites.js";
+import { FAMILIES } from "../slime/data.js";
 
 const clamp01 = v => Math.max(0, Math.min(1, v));
 const smooth = (a, b, v) => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -298,6 +300,32 @@ const SHOWS = {
     });
     L.big(Math.floor(L.w / 2) - 27, 6, String(Math.floor(t / 7) % 10), K.C4);
     L.big(Math.floor(L.w / 2) + 18, 6, String(Math.floor(t / 11) % 10), K.C4);
+  },
+  // something draws near, in every colour it comes in
+  slime(L, t) {
+    const h = L.h - CAPTION;
+    const ground = h - 17;
+    L.rect(0, 0, L.w, h, K.C0);
+    for (let n = 0; n < 34; n++) L.set((n * 67 + 13) % L.w, (n * 41) % ground, (Math.floor(t * 2) + n) % 7 ? K.C4 : K.P6);
+    L.rect(0, ground, L.w, h - ground, K.G1);
+    L.rect(0, ground, L.w, 1, K.G3);
+    const names = Object.keys(FAMILIES);
+    const turn = Math.floor(t / 2.4);
+    const family = names[Math.floor(turn / 3) % names.length];
+    const [name, ink] = FAMILIES[family].tiers[turn % 3];
+    const pic = monster(family, ink);
+    const into = Math.min(1, (t % 2.4) / 0.4);
+    const x = Math.round(L.w / 2 - 24);
+    const y = ground - 44 + (t % 1 < 0.5 ? 0 : 1);
+    L.each(x, y, 48, 48, (i, j) => { const p = pic.get(i - x, j - y); return p === NONE || threshold(i, j) > into ? undefined : p; });
+    names.forEach((f, i) => { // the rest of them, clocking on
+      const walk = ((i * 22 + t * 14) % (names.length * 22)) - 20;
+      L.blit(critter(f, FAMILIES[f].tiers[(turn + i) % 6][1]), Math.round(walk), ground + (Math.floor(t * 4) + i) % 2);
+    });
+    const w = name.length * 6 + 13;
+    L.round((L.w - w) >> 1, 4, w, 15, 2, K.P6);
+    L.round(((L.w - w) >> 1) + 1, 5, w - 2, 13, 1, K.C0);
+    L.text(((L.w - w) >> 1) + 7, 8, name.toUpperCase(), K.P6);
   },
   data(L, t) {
     L.rect(0, 0, L.w, L.h, K.T0);

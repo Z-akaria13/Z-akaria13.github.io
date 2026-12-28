@@ -328,6 +328,25 @@ const LABELS = {
       L.set(97, 21, K.G3);
     }
   },
+  slime: { // a slime, a sword, and somewhere to go
+    shell: "G", paper: [K.B0, K.B0], ink: K.P6, rule: K.B1, number: [97, 24],
+    art(L) {
+      for (const [x, y] of [[14, 24], [27, 22], [44, 23], [63, 22], [79, 24], [90, 31], [104, 33]]) L.set(x, y, K.P6);
+      hills(L, [[34, 36, 0.35], [84, 34, 0.35]], [K.G0, K.B1, K.G1], 15);
+      L.each(7, 43, 102, 7, (i, j) => (threshold(i, j) < (j - 42) / 5 ? K.G2 : K.G1));
+      L.each(7, 28, 18, 20, (i, j) => { // the slime
+        const u = (i - 15) / 8.5;
+        const v = (j - 46) / (i > 15 ? 15 : 13);
+        return u * u + v * v <= 1 && j < 48 ? shade([K.G1, K.G2, K.G3, K.G4], 0.62 - u * 0.25 - (j - 38) / 26, i, j, 2.4) : undefined;
+      });
+      for (const x of [12, 17]) { L.rect(x, 38, 2, 4, K.P6); L.rect(x + (x < 15 ? 1 : 0), 39, 1, 2, K.C0); }
+      L.rect(13, 44, 5, 1, K.C0);
+      for (let y = 29; y < 40; y++) { L.set(101, y, K.C6); L.set(102, y, K.P6); } // the sword, stuck in a hill
+      L.rect(98, 39, 8, 1, K.Y1);
+      L.rect(101, 40, 2, 4, K.N1);
+      L.rect(101, 43, 2, 1, K.Y2);
+    }
+  },
   data: {
     shell: "C", paper: [K.T0, K.T1], ink: K.P6, rule: K.T2, number: [97, 9],
     art(L) {

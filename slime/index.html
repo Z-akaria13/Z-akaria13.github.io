@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>1101₂ / Slime &amp; Punishment</title>
+  <meta name="description" content="A small dungeon crawler with a lot of grinding, a village to look after, and people who tell you what's wrong with it." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%230c3328' d='M4 3h8v1h2v3h1v6H1V8h1V5h2z'/%3E%3Cpath fill='%234fdb72' d='M5 4h7v2h1v2h1v4H2V8h1V6h2z'/%3E%3Cpath fill='%23f7f1d8' d='M5 7h2v3H5zM9 7h2v3H9z'/%3E%3Cpath fill='%230e0c14' d='M6 8h1v2H6zM9 8h1v2H9z'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="../console/pixel.css" />
+  <style>
+    .pad { touch-action: none; }
+    body { overscroll-behavior: none; overflow: hidden; }
+  </style>
+  <script type="module" src="main.js"></script>
+</head>
+<body>
+  <main class="rig" id="rig">
+    <h1 class="quiet">Slime &amp; Punishment</h1>
+    <canvas id="picture" role="img" aria-label="A handheld console running a small role-playing game"></canvas>
+    <div class="pad" id="stick"></div>
+    <button id="a" class="pad" type="button" aria-label="A: talk, use, choose"></button>
+    <button id="b" class="pad" type="button" aria-label="B: menu, back"></button>
+    <button id="sound" type="button" role="switch" aria-checked="true" aria-label="Sound"></button>
+    <a id="exit" href="../index.html" aria-label="Eject the tape and go back"></a>
+    <p class="quiet">Arrow keys or WASD to move. Z, Enter or Space talks, uses and chooses. X or Escape opens the menu and goes back. M mutes.</p>
+    <p class="quiet" id="status" role="status"></p>
+  </main>
+  <noscript><p style="color:#f7f1d8;font-family:monospace">This one needs JavaScript. <a href="../index.html" style="color:#f7d567">Back to the console</a></p></noscript>
+</body>
+</html>
